@@ -15,7 +15,6 @@ export const dynamic = 'force-dynamic';
 const LOTE = 'lote-modalidade';
 
 const MODALIDADES = [
-  { valor: 'NAO_INFORMADA', rotulo: '— sem definir —' },
   { valor: 'PRESENCIAL', rotulo: 'Presencial' },
   { valor: 'EAD', rotulo: 'EAD' },
   { valor: 'SEMIPRESENCIAL', rotulo: 'Semipresencial' },
@@ -255,7 +254,6 @@ export default async function Docentes({
             <option value="PRESENCIAL">Presencial</option>
             <option value="EAD">EAD</option>
             <option value="SEMIPRESENCIAL">Semipresencial</option>
-            <option value="NAO_INFORMADA">Não informada</option>
           </select>
         </label>
 

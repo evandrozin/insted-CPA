@@ -36,9 +36,11 @@ export type ResultadoPromocao = {
  * cobre a disciplina EAD dentro de um curso presencial), e a modalidade do
  * curso.
  *
- * Quando nenhuma das duas informa, fica NAO_INFORMADA — de propósito. Assumir
- * "presencial" por omissão faria 35% dos alunos receberem o questionário
- * errado em silêncio.
+ * Quando nenhuma das duas informa, vale a modalidade padrão da disciplina e,
+ * sem ela, PRESENCIAL: é o padrão definido pela CPA, e nenhuma oferta fica sem
+ * modalidade. A versão anterior deixava NAO_INFORMADA, e a oferta inteira (253
+ * em 2026.2) ficava sem card de professor. Quem precisa de outra modalidade a
+ * corrige no painel (a correção manual não é desfeita pela importação).
  */
 function modalidade(
   turnoOfertante: string | null,
@@ -53,7 +55,7 @@ function modalidade(
   if (c.includes('EAD') || c.includes('DIST')) return 'EAD';
   if (c.includes('PRESENC')) return 'PRESENCIAL';
 
-  return padraoDaDisciplina ?? 'NAO_INFORMADA';
+  return padraoDaDisciplina ?? 'PRESENCIAL';
 }
 
 /** Turnos do JACAD vêm em texto livre; o que não casar fica NOTURNO com aviso. */

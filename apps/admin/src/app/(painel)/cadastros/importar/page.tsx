@@ -64,12 +64,12 @@ export default async function Importar() {
       caminho: 'Decisão manual, ou a mesma planilha com CPF.',
     },
     {
-      titulo: 'Ofertas sem modalidade',
+      titulo: 'Ofertas em branco (legado)',
       valor: dados.ofertasSemModalidade,
       descricao:
-        'O JACAD não informou se a oferta é presencial ou EAD. Elas ficam fora dos blocos ' +
-        'filtrados por modalidade — o aluno não recebe aquelas perguntas.',
-      caminho: 'Preencher a modalidade dos cursos no JACAD e reimportar.',
+        'Ofertas sem modalidade gravada. O padrão é presencial: a importação grava presencial ' +
+        'quando o JACAD não informa, e a geração de cards já as trata assim. Deve ficar em zero.',
+      caminho: 'Se houver alguma, aplicar a migração mais recente (npm run homolog -- migrar).',
     },
   ];
 

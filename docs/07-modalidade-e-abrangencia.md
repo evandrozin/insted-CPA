@@ -29,9 +29,12 @@ duas fontes, nesta ordem:
    captura a disciplina EAD dentro de um curso presencial.
 2. **A modalidade do curso** (`PRESENCIAL` / `EAD` / `SEMIPRESENCIAL`).
 
-Sem nenhuma das duas, fica **`NAO_INFORMADA`** — de propósito. Assumir
-"presencial" por omissão faria uma parte grande dos alunos receber o
-questionário errado sem que ninguém percebesse.
+Sem nenhuma das duas, vale a **modalidade padrão da disciplina** (Cadastros →
+Disciplinas) e, sem ela, **`PRESENCIAL`**. Decisão da CPA (novembro de 2026): nenhuma
+oferta fica sem modalidade. A regra anterior deixava `NAO_INFORMADA` e, com os blocos
+filtrados, 253 das 927 ofertas de 2026.2 ficaram sem card de professor — e os 37
+professores delas, fora do relatório. Quem precisa de EAD ou semipresencial corrige no
+painel (Alocações → Docentes); a correção manual não é desfeita pela importação.
 
 ### Blocos filtrados por modalidade
 
@@ -44,8 +47,9 @@ questionário errado sem que ninguém percebesse.
 ```
 
 Um bloco com filtro de modalidade só gera cards das ofertas daquela modalidade.
-Ofertas `NAO_INFORMADA` **nunca casam com um filtro** — entram apenas em blocos
-sem filtro.
+Oferta `NAO_INFORMADA` (legado) conta como `PRESENCIAL` na geração de cards
+(`modalidadeEfetiva` em `gerar-alvos.ts`); o banco nasce `PRESENCIAL` e a migração
+`20261119120000_modalidade_padrao_presencial` converte as que estavam em branco.
 
 Configuração equivalente ao que o Drive fazia com dois formulários:
 
@@ -105,12 +109,11 @@ inteira quando o nome do docente está na lista de marcadores
 (`A Confirmar`, `A Definir`, `A Designar`…). Sem professor definido não há o que
 avaliar.
 
-**2. Modalidade em branco deixa o aluno sem card de docente.** Com os blocos
-docentes filtrados por modalidade, os alunos cujas ofertas são `NAO_INFORMADA`
-não recebem nenhum card de professor. Isso é o comportamento correto — melhor
-não perguntar do que perguntar errado —, mas é **uma pendência de cadastro, não
-um recurso**: a modalidade precisa ser preenchida nos cursos do JACAD antes de
-abrir o ciclo. O comando `gerar` conta e reporta essas ofertas ao final.
+**2. Modalidade em branco deixava o aluno sem card de docente.** Foi o caso de 253
+ofertas em 2026.2. Hoje o padrão é presencial (ver acima), então isto não acontece mais
+para as ofertas novas. **Atenção:** trocar a modalidade de uma oferta não cria cards para
+quem já tem tarefa no ciclo. Para quem ainda não enviou, "revisar cards" do respondente
+(no ciclo) refaz; quem já concluiu só recebe o card se a CPA liberar o reenvio.
 
 ### Um padrão que vale a CPA olhar
 

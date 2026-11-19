@@ -18,9 +18,8 @@
  *    separa a infraestrutura perguntada ao aluno EAD (AVA, tutoria) da
  *    perguntada ao presencial (laboratório, convivência).
  *
- * Ofertas com modalidade NAO_INFORMADA não entram em bloco filtrado — entram
- * só em bloco sem filtro. Elas são relatadas ao final: silenciar isso faria o
- * aluno receber o questionário errado sem ninguém perceber.
+ * Oferta sem modalidade (NAO_INFORMADA) conta como PRESENCIAL, que é o padrão
+ * definido pela CPA — ver `modalidadeEfetiva`. Elas ainda são relatadas ao fim.
  *
  * Duas portas de entrada, mesma regra:
  *
@@ -31,6 +30,22 @@
  *   cards de quem já começou a responder descartaria o que ele preencheu.
  */
 import type { Prisma, PrismaClient, Modalidade, TargetType } from '@prisma/client';
+
+/**
+ * Oferta sem modalidade conta como PRESENCIAL.
+ *
+ * Decisão da CPA: o presencial é o padrão, e ninguém fica sem card de professor
+ * porque o JACAD não informou a modalidade. Antes, `NAO_INFORMADA` não casava
+ * com nenhum bloco filtrado e a oferta inteira (253 em 2026.2) ficava de fora —
+ * o professor não aparecia no relatório. A promoção já grava PRESENCIAL; isto
+ * cobre o que ainda estiver em branco no banco.
+ */
+const modalidadeEfetiva = (m: Modalidade): Modalidade =>
+  m === 'NAO_INFORMADA' ? 'PRESENCIAL' : m;
+
+/** Para filtrar no banco: quem pede PRESENCIAL pede também as ofertas em branco. */
+const comEmBranco = (ms: Modalidade[]): Modalidade[] =>
+  ms.includes('PRESENCIAL') && !ms.includes('NAO_INFORMADA') ? [...ms, 'NAO_INFORMADA'] : ms;
 
 type Progresso = (msg: string) => void;
 
@@ -537,7 +552,9 @@ export class GeradorDeAlvos {
     // quem estuda a distância não é a mesma — laboratório e espaço de
     // convivência não fazem sentido para ele, e o AVA e a tutoria não
     // fazem para quem é presencial.
-    const modalidadesDoAluno = new Set(ofertas.map(({ assignment: a }) => a.modalidade));
+    const modalidadesDoAluno = new Set(
+      ofertas.map(({ assignment: a }) => modalidadeEfetiva(a.modalidade)),
+    );
 
     for (const bloco of periodForm.form.blocos) {
       const filtro = lerFiltro(bloco.targetFiltro);
@@ -586,8 +603,11 @@ export class GeradorDeAlvos {
       if (bloco.targetType === 'PROFESSOR_DISCIPLINA' || bloco.targetType === 'DISCIPLINA') {
         for (const { assignment: a } of ofertas) {
           // Bloco filtrado por modalidade só recebe a modalidade certa.
-          // NAO_INFORMADA nunca casa: sem saber, não arriscamos a pergunta errada.
-          if (filtro.modalidades?.length && !filtro.modalidades.includes(a.modalidade)) {
+          // Oferta sem modalidade conta como presencial (ver `modalidadeEfetiva`).
+          if (
+            filtro.modalidades?.length &&
+            !filtro.modalidades.includes(modalidadeEfetiva(a.modalidade))
+          ) {
             continue;
           }
           if (filtro.semestres?.length) {
@@ -949,7 +969,7 @@ export class GeradorDeAlvos {
               ativo: true,
               class: { ativo: true },
               termId: { in: ctx.termIds },
-              modalidade: { in: escopo.modalidades },
+              modalidade: { in: comEmBranco(escopo.modalidades) },
               subject: { ativo: true, OR: [{ course: null }, { course: { ativo: true } }] },
             },
           },
@@ -1024,7 +1044,7 @@ export class GeradorDeAlvos {
                 ativo: true,
                 class: { ativo: true },
                 termId: { in: ctx.termIds },
-                modalidade: { in: ['PRESENCIAL', 'SEMIPRESENCIAL', 'EAD'] },
+                modalidade: { in: ['PRESENCIAL', 'SEMIPRESENCIAL', 'EAD', 'NAO_INFORMADA'] },
               },
             },
           },

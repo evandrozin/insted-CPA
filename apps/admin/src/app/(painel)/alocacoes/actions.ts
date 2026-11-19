@@ -16,7 +16,8 @@ import { exigirPainel } from '@/lib/sessao';
 import { redirect } from 'next/navigation';
 import { prisma, type Modalidade } from '@insted/database';
 
-const MODALIDADES: Modalidade[] = ['PRESENCIAL', 'EAD', 'SEMIPRESENCIAL', 'NAO_INFORMADA'];
+// Sem "não informada": nenhuma oferta fica sem modalidade (o padrão é presencial).
+const MODALIDADES: Modalidade[] = ['PRESENCIAL', 'EAD', 'SEMIPRESENCIAL'];
 
 /** Uma alocação com respostas gravadas está congelada. */
 async function exigirSemRespostas(assignmentId: string) {

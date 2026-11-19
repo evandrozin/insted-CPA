@@ -394,7 +394,7 @@ model TeachingAssignment {
   roomId    String?
   papel     String? // titular, auxiliar, convidado
   /// Presencial ou EAD — decide QUAIS perguntas o aluno recebe sobre esta oferta.
-  modalidade Modalidade @default(NAO_INFORMADA)
+  modalidade Modalidade @default(PRESENCIAL)
   ativo      Boolean    @default(true)
 
   /// Alguém corrigiu esta alocação pelo painel (professor, modalidade ou
@@ -1115,9 +1115,9 @@ enum Modalidade {
   PRESENCIAL
   EAD
   SEMIPRESENCIAL
-  /// O JACAD não informou. Em 2026.2, 35% dos alunos estão em cursos com
-  /// modalidade em branco — tratar como pendência de cadastro, não como
-  /// presencial por omissão.
+  /// Legado: oferta sem modalidade. O padrão passou a ser PRESENCIAL — a
+  /// importação e o banco não geram mais este valor, e a geração de cards o
+  /// trata como PRESENCIAL.
   NAO_INFORMADA
 }
 
