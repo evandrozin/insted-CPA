@@ -361,16 +361,21 @@ export async function enviar(taskId: string, dados: FormData): Promise<void> {
     );
   }
 
-  const [rascunhos, alvos, matricula] = await Promise.all([
+  const [rascunhos, alvos, matriculas] = await Promise.all([
     prisma.draftAnswer.findMany({ where: { taskId } }),
     prisma.evaluationTaskTarget.findMany({ where: { taskId } }),
     // O recorte que acompanha a resposta: curso e turma, nunca a pessoa.
-    prisma.enrollment.findFirst({
+    // Todas as matrículas ativas, e não só a mais recente: quem cursa dois
+    // cursos (50 alunos em 2026.2) responde sobre professores dos dois, e cada
+    // resposta tem de levar o curso em que a pessoa cursa AQUELA oferta.
+    prisma.enrollment.findMany({
       where: { studentId: eu.id, ativo: true },
       select: { class: { select: { id: true, courseId: true, turno: true, periodo: true } } },
       orderBy: { criadoEm: 'desc' },
     }),
   ]);
+  /** Vale para o que não é de uma oferta (instituição, infraestrutura…). */
+  const matricula = matriculas[0];
 
   // A trava que vale: a etapa pode ser pulada pela URL (`?e=7`), e o botão de
   // enviar está na revisão, que não passa por etapa nenhuma. Aqui o
@@ -433,7 +438,13 @@ export async function enviar(taskId: string, dados: FormData): Promise<void> {
 
   const ofertas = await prisma.teachingAssignment.findMany({
     where: { id: { in: alvos.map((a) => a.targetRefId).filter(Boolean) as string[] } },
-    select: { id: true, teacherId: true, subjectId: true, classId: true },
+    select: {
+      id: true,
+      teacherId: true,
+      subjectId: true,
+      classId: true,
+      class: { select: { courseId: true } },
+    },
   });
   const ofertaPorId = new Map(ofertas.map((o) => [o.id, o]));
 
@@ -459,6 +470,18 @@ export async function enviar(taskId: string, dados: FormData): Promise<void> {
 
     const oferta = targetRefId !== '__global__' ? ofertaPorId.get(targetRefId) : undefined;
     const id = randomUUID();
+
+    // Recorte do aluno para ESTE card. Quem cursa dois cursos tem duas
+    // matrículas ativas: a resposta sobre um professor de Direito leva a turma
+    // de Direito dele, não a do curso em que a matrícula é mais recente — senão
+    // a planilha filtrada por curso do respondente traz professor de outro
+    // curso. Sem matrícula na turma da oferta (optativa, dependência), vale a de
+    // mesmo curso; sem essa, a mais recente.
+    const recorte =
+      (!doDocente && oferta
+        ? (matriculas.find((m) => m.class.id === oferta.classId) ??
+          matriculas.find((m) => m.class.courseId === oferta.class.courseId))
+        : undefined) ?? matricula;
 
     // Docente respondendo sobre uma disciplina que LECIONA. O card é da oferta
     // (turma × disciplina), mas gravar o professor e a disciplina da oferta
@@ -489,10 +512,10 @@ export async function enviar(taskId: string, dados: FormData): Promise<void> {
             : null,
       // ---- recorte do respondente: agregado, nunca identificável ----
       respondentRole: 'ALUNO',
-      respondentCourseId: matricula?.class.courseId ?? null,
-      respondentClassId: matricula?.class.id ?? null,
-      respondentTurno: matricula?.class.turno ?? null,
-      respondentPeriodo: matricula?.class.periodo ?? null,
+      respondentCourseId: recorte?.class.courseId ?? null,
+      respondentClassId: recorte?.class.id ?? null,
+      respondentTurno: recorte?.class.turno ?? null,
+      respondentPeriodo: recorte?.class.periodo ?? null,
       anonimo: task.periodForm.anonimo,
       submetidoEm: diaDoEnvio,
       loteId,

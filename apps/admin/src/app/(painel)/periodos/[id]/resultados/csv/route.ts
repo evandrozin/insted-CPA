@@ -53,6 +53,7 @@ const SELECAO = {
   id: true,
   blockId: true,
   targetType: true,
+  targetRefId: true,
   submetidoEm: true,
   respondentTurno: true,
   respondentPeriodo: true,
@@ -61,7 +62,7 @@ const SELECAO = {
   subject: { select: { nome: true } },
   department: { select: { nome: true } },
   course: { select: { nome: true } },
-  class: { select: { nome: true } },
+  class: { select: { nome: true, course: { select: { nome: true } } } },
   respondentCourse: { select: { nome: true } },
   respondentClass: { select: { nome: true } },
   answers: {
@@ -227,6 +228,8 @@ export async function GET(
           'Turma',
           'Turno',
           'Semestre',
+          'Curso da turma avaliada',
+          'Turma avaliada',
         ])
       : formato === 'comentarios'
         ? linha([
@@ -240,6 +243,8 @@ export async function GET(
             'Enviado em',
             'Curso do respondente',
             'Turma',
+            'Curso da turma avaliada',
+            'Turma avaliada',
           ])
         : linha([
             'Ciclo',
@@ -252,6 +257,8 @@ export async function GET(
             'Turma',
             'Turno',
             'Semestre',
+            'Curso da turma avaliada',
+            'Turma avaliada',
             ...colunas.map((c) => c.rotulo),
           ]);
 
@@ -283,9 +290,38 @@ export async function GET(
         if (conjuntos.length === 0) break;
         cursor = conjuntos[conjuntos.length - 1].id;
 
+        // Turma e curso do que foi avaliado. Num card de professor, o
+        // `targetRefId` é a oferta; o curso do RESPONDENTE não serve para
+        // saber de que curso é o professor (quem cursa dois cursos responde
+        // sobre os dois). Uma consulta por lote, não por linha.
+        const refsDeOferta = [
+          ...new Set(
+            conjuntos
+              .filter(
+                (c) =>
+                  (c.targetType === 'PROFESSOR_DISCIPLINA' || c.targetType === 'DISCIPLINA') &&
+                  c.targetRefId &&
+                  !c.class,
+              )
+              .map((c) => c.targetRefId as string),
+          ),
+        ];
+        const ofertas = refsDeOferta.length
+          ? await prisma.teachingAssignment.findMany({
+              where: { id: { in: refsDeOferta } },
+              select: { id: true, class: { select: { nome: true, course: { select: { nome: true } } } } },
+            })
+          : [];
+        const turmaDaOferta = new Map(ofertas.map((o) => [o.id, o.class]));
+
         let pedaco = '';
 
         for (const c of conjuntos) {
+          const turmaAvaliada =
+            c.class ?? (c.targetRefId ? (turmaDaOferta.get(c.targetRefId) ?? null) : null);
+          const cursoAvaliado = turmaAvaliada?.course?.nome ?? c.course?.nome ?? '';
+          const avaliada = [cursoAvaliado, turmaAvaliada?.nome ?? ''];
+
           const alvo =
             c.teacher?.nome ??
             c.department?.nome ??
@@ -305,6 +341,7 @@ export async function GET(
             c.respondentClass?.nome ?? '',
             c.respondentTurno ? (TURNO[c.respondentTurno] ?? c.respondentTurno) : '',
             c.respondentPeriodo ?? '',
+            ...avaliada,
           ];
 
           if (formato === 'largo') {
@@ -337,6 +374,7 @@ export async function GET(
                 dia(c.submetidoEm),
                 c.respondentCourse?.nome ?? '',
                 c.respondentClass?.nome ?? '',
+                ...avaliada,
               ]);
               continue;
             }
@@ -362,6 +400,7 @@ export async function GET(
               c.respondentClass?.nome ?? '',
               c.respondentTurno ? (TURNO[c.respondentTurno] ?? c.respondentTurno) : '',
               c.respondentPeriodo ?? '',
+              ...avaliada,
             ]);
           }
         }
