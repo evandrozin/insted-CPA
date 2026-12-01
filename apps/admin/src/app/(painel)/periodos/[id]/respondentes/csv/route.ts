@@ -23,6 +23,20 @@ function campo(v: string | null | undefined): string {
   return `"${t}"`;
 }
 
+/**
+ * E-mail para divulgação: só as duas primeiras letras do nome da caixa e o
+ * domínio (`jo***@insted.edu.br`). Basta para a pessoa se reconhecer na lista
+ * sem entregar o endereço a quem a lê. O sufixo `+tec` das contas duplicadas
+ * também some, porque nada além das duas letras é mantido.
+ */
+function emailParaDivulgacao(email: string): string {
+  if (email.endsWith('@sem-email.insted.local')) return 'SEM E-MAIL';
+  const arroba = email.lastIndexOf('@');
+  if (arroba < 1) return '***';
+  const caixa = email.slice(0, arroba);
+  return `${caixa.slice(0, caixa.length > 3 ? 2 : 1)}***${email.slice(arroba)}`;
+}
+
 export async function GET(
   req: NextRequest,
   { params }: { params: Promise<{ id: string }> },
@@ -71,7 +85,19 @@ export async function GET(
   });
 
   const linhas = [
-    ['Matrícula', 'Nome', 'E-mail', 'Perfil', 'Situação', 'Cards', 'Enviado em']
+    // "E-mail" é o endereço real, para a cobrança: oculte a coluna antes de
+    // divulgar. "E-mail (divulgação)" vem por último para não deslocar as
+    // colunas que quem já usa o arquivo conhece.
+    [
+      'Matrícula',
+      'Nome',
+      'E-mail',
+      'Perfil',
+      'Situação',
+      'Cards',
+      'Enviado em',
+      'E-mail (divulgação)',
+    ]
       .map(campo)
       .join(';'),
     ...tarefas.map((t) =>
@@ -95,6 +121,7 @@ export async function GET(
         ),
         campo(String(t._count.alvos)),
         campo(t.concluidaEm ? t.concluidaEm.toLocaleString('pt-BR') : ''),
+        campo(emailParaDivulgacao(t.respondent.email)),
       ].join(';'),
     ),
   ];
