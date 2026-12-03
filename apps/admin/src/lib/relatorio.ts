@@ -69,10 +69,24 @@ export type MediaPorAlvo = {
  *   respostas de aluno. Para o restante, é o curso de quem respondeu. Resposta de
  *   docente nunca entra: coordenador não lê o que o corpo docente disse.
  */
-export type FiltroResultado = { cursoIds?: string[]; professorId?: string };
+export type FiltroResultado = {
+  cursoIds?: string[];
+  professorId?: string;
+  /**
+   * Devolutiva do aluno: só o que alunos disseram sobre o que NÃO é professor
+   * (instituição, infraestrutura, coordenação, curso...). Nenhum professor
+   * entra, nem somado — num curso com poucos docentes a média já os identifica.
+   */
+  semProfessor?: boolean;
+};
 
 function recorte(f: FiltroResultado = {}): Prisma.Sql {
   const partes: Prisma.Sql[] = [];
+  if (f.semProfessor) {
+    partes.push(
+      Prisma.sql`AND rs."respondentRole" = 'ALUNO' AND rs."targetType" <> 'PROFESSOR_DISCIPLINA'`,
+    );
+  }
   if (f.professorId) {
     partes.push(
       Prisma.sql`AND rs."teacherId" = ${f.professorId} AND rs."targetType" = 'PROFESSOR_DISCIPLINA'`,
@@ -198,11 +212,24 @@ export async function mediasPorProfessor(
   periodId: string,
   minimo: number,
   filtro: FiltroResultado = {},
+  /** Põe, ao lado do nome, os cursos em que o professor foi avaliado no ciclo. */
+  comCursos = false,
 ): Promise<MediaPorAlvo[]> {
   const linhas = await prisma.$queryRaw<Omit<MediaPorAlvo, 'suprimido'>[]>`
     SELECT rs."teacherId"                         AS "refId",
            u.nome                                 AS nome,
-           NULL::text                             AS detalhe,
+           ${
+             comCursos
+               ? Prisma.sql`(SELECT string_agg(DISTINCT c2.nome, ', ' ORDER BY c2.nome)
+                  FROM response_sets rs2
+                  JOIN teaching_assignments ta2 ON ta2.id = rs2."targetRefId"
+                  JOIN school_classes sc2 ON sc2.id = ta2."classId"
+                  JOIN courses c2 ON c2.id = sc2."courseId"
+                 WHERE rs2."periodId" = ${periodId}
+                   AND rs2."teacherId" = rs."teacherId"
+                   AND rs2."targetType" = 'PROFESSOR_DISCIPLINA')`
+               : Prisma.sql`NULL::text`
+           }                                      AS detalhe,
            ROUND(AVG(a."valorNumerico") FILTER (WHERE ${NUMERICAS})::numeric, 2)::float8 AS media,
            COUNT(a.id) FILTER (WHERE ${NUMERICAS})::int AS respostas,
            COUNT(DISTINCT rs.id)::int             AS respondentes
@@ -275,6 +302,19 @@ export async function mediasPorOferta(
      ORDER BY s.nome, c.nome, sc.codigo
   `;
   return linhas.map((l) => ({ ...l, suprimido: l.respondentes < minimo }));
+}
+
+/**
+ * Nº de respostas e de pessoas num conjunto de blocos. Pessoas é o do bloco com
+ * mais conjuntos (cada pessoa gera um conjunto por bloco não repetível) — o que
+ * decide se o recorte tem gente suficiente para ser mostrado. Não há "média
+ * geral": as perguntas têm escalas diferentes e a média única não significaria nada.
+ */
+export function resumoDosBlocos(blocos: MediaPorBloco[]): { respostas: number; pessoas: number } {
+  return {
+    respostas: blocos.reduce((t, b) => t + b.respostas, 0),
+    pessoas: blocos.reduce((m, b) => Math.max(m, b.conjuntos), 0),
+  };
 }
 
 /** Média de TODOS os professores no recorte — a régua que o professor vê ao lado da dele. */

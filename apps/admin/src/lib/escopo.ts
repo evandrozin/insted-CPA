@@ -30,7 +30,7 @@ import { PAPEIS_PAINEL, respondenteAtual, type Respondente } from '@/lib/sessao'
 export type Visao = 'diretoria' | 'coordenacao' | 'professor' | 'aluno';
 
 /** Visões que já têm tela. As demais entram aqui conforme forem construídas. */
-export const VISOES_PRONTAS: Visao[] = ['coordenacao', 'professor'];
+export const VISOES_PRONTAS: Visao[] = ['diretoria', 'coordenacao', 'professor', 'aluno'];
 
 export const ROTULO_VISAO: Record<Visao, string> = {
   diretoria: 'Diretoria',
@@ -147,8 +147,10 @@ export async function temResultadoLiberado(eu: Respondente): Promise<boolean> {
   if (PAPEIS_PAINEL.has(eu.role)) return false; // a CPA tem o painel
   const cursos = await prisma.course.count({ where: { coordenadorId: eu.id } });
   const visoes: Visao[] = [];
+  if (eu.role === 'DIRETORIA') visoes.push('diretoria');
   if (cursos > 0) visoes.push('coordenacao');
   if (eu.role === 'PROFESSOR') visoes.push('professor');
+  if (eu.role === 'ALUNO') visoes.push('aluno');
   if (visoes.length === 0) return false;
 
   const ciclos = await prisma.evaluationPeriod.findMany({
