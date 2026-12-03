@@ -12,7 +12,8 @@
  * - `loteId` existe no banco e junta os cards de um mesmo envio (serve para
  *   retratar um envio feito por engano). Ele NÃO entra em nenhum formato, nem
  *   como coluna técnica: agrupar por ele é remontar a pessoa.
- * - o carimbo sai como dia, que é como está gravado.
+ * - a data do envio não sai: nem como dia. Quem soubesse quando alguém respondeu
+ *   cruzava com o horário de acesso e reconhecia a resposta.
  *
  * Três formatos porque são três leituras diferentes:
  *
@@ -54,7 +55,6 @@ const SELECAO = {
   blockId: true,
   targetType: true,
   targetRefId: true,
-  submetidoEm: true,
   respondentTurno: true,
   respondentPeriodo: true,
   periodForm: { select: { form: { select: { nome: true } } } },
@@ -86,8 +86,6 @@ function campo(v: string | number | null | undefined): string {
 
 const linha = (celulas: (string | number | null | undefined)[]) =>
   celulas.map(campo).join(';') + '\r\n';
-
-const dia = (d: Date) => d.toISOString().slice(0, 10).split('-').reverse().join('/');
 
 const TURNO: Record<string, string> = {
   MATUTINO: 'Matutino',
@@ -223,7 +221,6 @@ export async function GET(
           'Valor',
           'Resposta',
           'Não se aplica',
-          'Enviado em',
           'Curso do respondente',
           'Turma',
           'Turno',
@@ -240,7 +237,6 @@ export async function GET(
             'Disciplina',
             'Pergunta',
             'Comentário',
-            'Enviado em',
             'Curso do respondente',
             'Turma',
             'Curso da turma avaliada',
@@ -252,7 +248,6 @@ export async function GET(
             'Tipo de alvo',
             'Alvo avaliado',
             'Disciplina',
-            'Enviado em',
             'Curso do respondente',
             'Turma',
             'Turno',
@@ -336,7 +331,6 @@ export async function GET(
             ALVO[c.targetType] ?? c.targetType,
             alvo,
             c.subject?.nome ?? '',
-            dia(c.submetidoEm),
             c.respondentCourse?.nome ?? '',
             c.respondentClass?.nome ?? '',
             c.respondentTurno ? (TURNO[c.respondentTurno] ?? c.respondentTurno) : '',
@@ -371,7 +365,6 @@ export async function GET(
                 c.subject?.nome ?? '',
                 p?.enunciado ?? '',
                 a.valorTexto.trim(),
-                dia(c.submetidoEm),
                 c.respondentCourse?.nome ?? '',
                 c.respondentClass?.nome ?? '',
                 ...avaliada,
@@ -395,7 +388,6 @@ export async function GET(
               a.valorNumerico ?? '',
               rotuloDaResposta(a, p?.config),
               a.naoSeAplica ? 'Sim' : '',
-              dia(c.submetidoEm),
               c.respondentCourse?.nome ?? '',
               c.respondentClass?.nome ?? '',
               c.respondentTurno ? (TURNO[c.respondentTurno] ?? c.respondentTurno) : '',

@@ -76,7 +76,6 @@ export async function GET(
     orderBy: { respondent: { nome: 'asc' } },
     select: {
       status: true,
-      concluidaEm: true,
       respondent: {
         select: { nome: true, matricula: true, email: true, role: true },
       },
@@ -95,7 +94,6 @@ export async function GET(
       'Perfil',
       'Situação',
       'Cards',
-      'Enviado em',
       'E-mail (divulgação)',
     ]
       .map(campo)
@@ -120,7 +118,6 @@ export async function GET(
               : 'Não respondeu',
         ),
         campo(String(t._count.alvos)),
-        campo(t.concluidaEm ? t.concluidaEm.toLocaleString('pt-BR') : ''),
         campo(emailParaDivulgacao(t.respondent.email)),
       ].join(';'),
     ),
