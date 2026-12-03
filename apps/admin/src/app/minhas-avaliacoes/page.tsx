@@ -47,7 +47,9 @@ export default async function MinhasAvaliacoes() {
     ehComplemento(t) ? `Professores que faltaram — ${t.period.nome}` : t.period.nome;
 
   const pendentes = tarefas.filter((t) => t.status !== 'CONCLUIDA' && t.period.status === 'ABERTO');
-  const feitas = tarefas.filter((t) => t.status === 'CONCLUIDA');
+  // A complementar já enviada não aparece: a CPA tirou essa etapa do ar e não
+  // quer o link nem o histórico dela na tela do aluno. A resposta continua salva.
+  const feitas = tarefas.filter((t) => t.status === 'CONCLUIDA' && !ehComplemento(t));
 
   return (
     <div className="mx-auto max-w-2xl px-6 py-10">
