@@ -166,7 +166,7 @@ async function main(): Promise<void> {
       log(`Contas de painel da CPA:
 
   npm run admin -- listar
-  npm run admin -- criar --email=<e-mail> --nome="<nome>" [--papel=ADMIN|GESTOR|TECNICO_ADMIN]
+  npm run admin -- criar --email=<e-mail> --nome="<nome>" [--papel=ADMIN|GESTOR|TECNICO_ADMIN|COORDENADOR|DIRETORIA]
   npm run admin -- senha --email=<e-mail>       gera nova senha provisória
   npm run admin -- revogar --email=<e-mail>     tira o acesso ao painel
 

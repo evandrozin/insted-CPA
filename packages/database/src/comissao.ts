@@ -26,7 +26,15 @@ export const PAPEIS_PAINEL: Role[] = ['ADMIN', 'GESTOR'];
  * tem RA para usar no primeiro acesso, então recebe a senha da mesma forma que
  * a comissão — pela mão de quem cadastrou.
  */
-export const PAPEIS_CADASTRADOS: Role[] = ['ADMIN', 'GESTOR', 'TECNICO_ADMIN'];
+export const PAPEIS_CADASTRADOS: Role[] = [
+  'ADMIN',
+  'GESTOR',
+  'TECNICO_ADMIN',
+  // Só leem resultados, quando a CPA libera (ver `lib/escopo.ts` no admin). Não
+  // vêm do JACAD quando não são docentes, e nascem aqui com senha provisória.
+  'COORDENADOR',
+  'DIRETORIA',
+];
 
 /** Custo do bcrypt para conta de painel. Mais alto que o do respondente. */
 const CUSTO = 12;
@@ -48,7 +56,11 @@ export function senhaProvisoria(): string {
 }
 
 /** Prefixo da matrícula interna, por papel. */
-const PREFIXO: Partial<Record<Role, string>> = { TECNICO_ADMIN: 'tec' };
+const PREFIXO: Partial<Record<Role, string>> = {
+  TECNICO_ADMIN: 'tec',
+  COORDENADOR: 'coord',
+  DIRETORIA: 'dir',
+};
 
 /**
  * Matrícula interna para quem não tem RA.
