@@ -575,10 +575,32 @@ model EvaluationPeriod {
   tarefas      EvaluationTask[]
   respostas    ResponseSet[]
   notificacoes Notification[]
+  congelados   ResultadoCongelado[]
 
   @@index([ano])
   @@index([status, abreEm, fechaEm])
   @@map("evaluation_periods")
+}
+
+/// Boletim fixo: os números que diretoria e alunos enxergam, fotografados na
+/// primeira leitura depois da liberação. Sem isto, a média que a diretoria viu na
+/// segunda-feira mudaria na terça se a CPA corrigisse um cadastro. Só números já
+/// agregados e já filtrados pelo mínimo de respostas — nunca resposta individual.
+/// Liberar de novo (ou recolher) descarta a fotografia.
+model ResultadoCongelado {
+  id        String   @id @default(uuid())
+  periodId  String
+  /// 'diretoria' ou 'aluno'.
+  visao     String
+  /// Recorte dentro da visão: vazio na diretoria, o id do curso na devolutiva.
+  chave     String   @default("")
+  dados     Json
+  geradoEm  DateTime @default(now())
+
+  period EvaluationPeriod @relation(fields: [periodId], references: [id], onDelete: Cascade)
+
+  @@unique([periodId, visao, chave])
+  @@map("resultados_congelados")
 }
 
 /// Associa um formulário publicado a um período, para um público específico.

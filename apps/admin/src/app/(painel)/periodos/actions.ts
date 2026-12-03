@@ -1042,6 +1042,14 @@ export async function definirLiberacao(acao: string, dados: FormData): Promise<v
   }
 
   await prisma.evaluationPeriod.update({ where: { id: periodId }, data: { [campo]: valor } });
+  // Diretoria e alunos recebem números fechados (ver `lib/boletim.ts`). Liberar,
+  // reagendar ou recolher descarta o fechado: a próxima abertura fotografa o
+  // ciclo como ele está nesse momento. É também como a CPA "atualiza" um boletim.
+  if (publico === 'diretoria' || publico === 'alunos') {
+    await prisma.resultadoCongelado.deleteMany({
+      where: { periodId, visao: publico === 'alunos' ? 'aluno' : 'diretoria' },
+    });
+  }
   await prisma.auditLog.create({
     data: {
       acao: 'RESULTS_RELEASE',

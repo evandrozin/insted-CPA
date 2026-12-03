@@ -17,5 +17,5 @@ export default async function Diretoria({
   const sp = await searchParams;
   const ciclo = ciclos.find((c) => c.id === sp.ciclo) ?? ciclos[0];
 
-  return <VisaoDiretoria ciclo={ciclo} ciclos={ciclos} />;
+  return <VisaoDiretoria ciclo={ciclo} ciclos={ciclos} aoVivo={escopo.cpa} />;
 }

@@ -8,11 +8,8 @@
  * Abaixo do mínimo de pessoas, a tela explica em vez de mostrar números.
  */
 import Link from 'next/link';
-import {
-  estatisticasPorPergunta,
-  mediasPorBloco,
-  resumoDosBlocos,
-} from '@/lib/relatorio';
+import { boletim, dataDoBoletim } from '@/lib/boletim';
+import { estatisticasPorPergunta, mediasPorBloco, resumoDosBlocos } from '@/lib/relatorio';
 import {
   CartoesDeResumo,
   eyebrow,
@@ -27,22 +24,37 @@ export async function VisaoAluno({
   cursos,
   ciclo,
   ciclos,
+  aoVivo,
 }: {
   curso: { id: string; nome: string };
   /** Cursos em que o aluno está matriculado (a maioria tem um só). */
   cursos: { id: string; nome: string }[];
   ciclo: Ciclo;
   ciclos: Ciclo[];
+  /** CPA conferindo a tela: números ao vivo, nada é gravado. */
+  aoVivo: boolean;
 }) {
   const minimo = ciclo.minimoRespostasExibicao;
   const filtro = { cursoIds: [curso.id], semProfessor: true };
 
-  const blocos = await mediasPorBloco(ciclo.id, filtro);
-  const { respostas, pessoas } = resumoDosBlocos(blocos);
-  const publicavel = pessoas >= minimo;
-  const perguntas = publicavel
-    ? (await estatisticasPorPergunta(ciclo.id, filtro)).filter((q) => q.tipo !== 'TEXTO_LIVRE')
-    : [];
+  const { dados, geradoEm } = await boletim(
+    { periodId: ciclo.id, visao: 'aluno', chave: curso.id, aoVivo },
+    async () => {
+      const { respostas, pessoas } = resumoDosBlocos(await mediasPorBloco(ciclo.id, filtro));
+      const publicavel = pessoas >= minimo;
+      return {
+        respostas,
+        pessoas,
+        publicavel,
+        perguntas: publicavel
+          ? (await estatisticasPorPergunta(ciclo.id, filtro)).filter(
+              (q) => q.tipo !== 'TEXTO_LIVRE',
+            )
+          : [],
+      };
+    },
+  );
+  const { respostas, pessoas, publicavel, perguntas } = dados;
 
   const aba = (ativa: boolean) =>
     `rounded-lg border px-2.5 py-1 text-[11px] font-semibold transition-colors ${
@@ -90,6 +102,12 @@ export async function VisaoAluno({
           </div>
         )}
       </header>
+
+      <p className="mt-3 text-xs text-slate-400">
+        {geradoEm
+          ? `Números fechados em ${dataDoBoletim(geradoEm)}.`
+          : 'Prévia ao vivo, só para a CPA: ao liberar, os números ficam fixos.'}
+      </p>
 
       {!publicavel ? (
         <p className="mt-8 rounded-2xl border border-brand-navy/10 bg-white px-5 py-6 text-sm text-slate-500">

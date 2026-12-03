@@ -352,6 +352,86 @@ export async function cursosDoProfessor(
   `;
 }
 
+export type ComentariosPorPergunta = { pergunta: string; textos: string[] }[];
+
+/**
+ * Comentários aprovados que a coordenação lê: os dos alunos dos cursos dela.
+ *
+ * - `professores`: os que falam de um professor, agrupados por ele (ordem
+ *   alfabética) e depois por pergunta. Só entram professores de `visiveis` — os
+ *   que já passaram do mínimo de respondentes; o comentário de quem teve duas
+ *   avaliações aponta para duas pessoas.
+ * - `gerais`: os que falam do curso, da coordenação, da instituição.
+ *
+ * Sem data, sem turma, sem ordem de envio (a ordem é a do identificador). Só passa
+ * o que a moderação aprovou: texto livre é onde mais fácil se reconhece alguém.
+ */
+export async function comentariosDaCoordenacao(
+  periodId: string,
+  cursoIds: string[],
+  visiveis: Set<string>,
+): Promise<{
+  professores: { refId: string; nome: string; comentarios: ComentariosPorPergunta }[];
+  gerais: ComentariosPorPergunta;
+}> {
+  const linhas = await prisma.$queryRaw<
+    {
+      texto: string;
+      pergunta: string;
+      ordem: number;
+      blocoOrdem: number;
+      teacherId: string | null;
+      nome: string | null;
+    }[]
+  >`
+    SELECT a."valorTexto" AS texto,
+           q.enunciado    AS pergunta,
+           q.ordem        AS ordem,
+           b.ordem        AS "blocoOrdem",
+           rs."teacherId" AS "teacherId",
+           u.nome         AS nome
+      FROM answers a
+      JOIN response_sets rs  ON rs.id = a."responseSetId"
+      JOIN questions q       ON q.id = a."questionId"
+      JOIN question_blocks b ON b.id = q."blockId"
+      LEFT JOIN users u      ON u.id = rs."teacherId"
+     WHERE rs."periodId" = ${periodId} ${recorte({ cursoIds })}
+       AND q.tipo = 'TEXTO_LIVRE'
+       AND a.moderacao = 'APROVADO'
+       AND a."valorTexto" IS NOT NULL
+     ORDER BY a.id
+  `;
+
+  const agrupar = (itens: typeof linhas): ComentariosPorPergunta => {
+    const m = new Map<string, { ordem: number; textos: string[] }>();
+    for (const l of itens) {
+      const t = l.texto.trim();
+      if (!t) continue;
+      const g = m.get(l.pergunta) ?? { ordem: l.blocoOrdem * 1000 + l.ordem, textos: [] };
+      g.textos.push(t);
+      m.set(l.pergunta, g);
+    }
+    return [...m.entries()]
+      .sort((x, y) => x[1].ordem - y[1].ordem)
+      .map(([pergunta, g]) => ({ pergunta, textos: g.textos }));
+  };
+
+  const doProfessor = linhas.filter((l) => l.teacherId !== null);
+  const porProfessor = new Map<string, typeof linhas>();
+  for (const l of doProfessor) {
+    if (!visiveis.has(l.teacherId!)) continue;
+    porProfessor.set(l.teacherId!, [...(porProfessor.get(l.teacherId!) ?? []), l]);
+  }
+
+  return {
+    professores: [...porProfessor.entries()]
+      .map(([refId, ls]) => ({ refId, nome: ls[0].nome ?? '', comentarios: agrupar(ls) }))
+      .filter((p) => p.comentarios.length > 0)
+      .sort((a, b) => a.nome.localeCompare(b.nome, 'pt-BR')),
+    gerais: agrupar(linhas.filter((l) => l.teacherId === null)),
+  };
+}
+
 /**
  * Comentários aprovados na moderação sobre UM professor, agrupados por pergunta.
  *

@@ -6,11 +6,13 @@
  * é alfabética, de propósito — a avaliação serve à melhoria, não a um placar.
  */
 import Link from 'next/link';
+import { boletim, dataDoBoletim } from '@/lib/boletim';
 import {
   estatisticasPorPergunta,
   mediasPorBloco,
   mediasPorCurso,
   mediasPorProfessor,
+  type MediaPorAlvo,
 } from '@/lib/relatorio';
 import {
   CartoesDeResumo,
@@ -22,17 +24,42 @@ import {
 
 type Ciclo = { id: string; nome: string; ano: number; minimoRespostasExibicao: number };
 
-export async function VisaoDiretoria({ ciclo, ciclos }: { ciclo: Ciclo; ciclos: Ciclo[] }) {
+/** Sem a média de quem ficou abaixo do mínimo: o que é fotografado já vem filtrado. */
+const semOcultos = (alvos: MediaPorAlvo[]) =>
+  alvos.map((a) => (a.suprimido ? { ...a, media: null } : a));
+
+export async function VisaoDiretoria({
+  ciclo,
+  ciclos,
+  aoVivo,
+}: {
+  ciclo: Ciclo;
+  ciclos: Ciclo[];
+  /** CPA conferindo a tela: números ao vivo, nada é gravado. */
+  aoVivo: boolean;
+}) {
   const minimo = ciclo.minimoRespostasExibicao;
 
-  const [blocos, perguntas, cursos, professores] = await Promise.all([
-    mediasPorBloco(ciclo.id),
-    estatisticasPorPergunta(ciclo.id),
-    mediasPorCurso(ciclo.id, minimo),
-    mediasPorProfessor(ciclo.id, minimo, {}, true),
-  ]);
+  const { dados, geradoEm } = await boletim(
+    { periodId: ciclo.id, visao: 'diretoria', aoVivo },
+    async () => {
+      const [blocos, perguntas, cursos, professores] = await Promise.all([
+        mediasPorBloco(ciclo.id),
+        estatisticasPorPergunta(ciclo.id),
+        mediasPorCurso(ciclo.id, minimo),
+        mediasPorProfessor(ciclo.id, minimo, {}, true),
+      ]);
+      return {
+        respostas: blocos.reduce((t, b) => t + b.respostas, 0),
+        // Texto livre não entra em contagem: só o que foi moderado aparece, e não nesta tela.
+        perguntas: perguntas.filter((q) => q.tipo !== 'TEXTO_LIVRE'),
+        cursos: semOcultos(cursos),
+        professores: semOcultos(professores),
+      };
+    },
+  );
+  const { respostas, perguntas, cursos, professores } = dados;
 
-  const respostas = blocos.reduce((t, b) => t + b.respostas, 0);
   const avaliados = professores.filter((p) => !p.suprimido).length;
   const ocultos = professores.length - avaliados;
 
@@ -69,6 +96,12 @@ export async function VisaoDiretoria({ ciclo, ciclos }: { ciclo: Ciclo; ciclos: 
         )}
       </header>
 
+      <p className="mt-3 text-xs text-slate-400">
+        {geradoEm
+          ? `Números fechados em ${dataDoBoletim(geradoEm)}.`
+          : 'Prévia ao vivo, só para a CPA: ao liberar, os números ficam fixos.'}
+      </p>
+
       <CartoesDeResumo
         itens={[
           { rotulo: 'Respostas na média', valor: numero(respostas) },
@@ -99,8 +132,7 @@ export async function VisaoDiretoria({ ciclo, ciclos }: { ciclo: Ciclo; ciclos: 
         />
       </div>
 
-      {/* Texto livre não entra em contagem: só o que foi moderado aparece, e não nesta tela. */}
-      <PerguntasDoCiclo perguntas={perguntas.filter((q) => q.tipo !== 'TEXTO_LIVRE')} />
+      <PerguntasDoCiclo perguntas={perguntas} />
     </div>
   );
 }

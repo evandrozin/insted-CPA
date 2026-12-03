@@ -7,14 +7,17 @@
  */
 import Link from 'next/link';
 import {
+  comentariosDaCoordenacao,
   estatisticasPorPergunta,
   mediasPorBloco,
   mediasPorCurso,
   mediasPorProfessor,
+  type ComentariosPorPergunta,
 } from '@/lib/relatorio';
 import type { CursoCoordenado } from '@/lib/escopo';
 import {
   CartoesDeResumo,
+  cartao,
   eyebrow,
   numero,
   PerguntasDoCiclo,
@@ -22,6 +25,25 @@ import {
 } from '@/components/ResultadoView';
 
 type Ciclo = { id: string; nome: string; ano: number; minimoRespostasExibicao: number };
+
+function Comentarios({ grupos }: { grupos: ComentariosPorPergunta }) {
+  return (
+    <>
+      {grupos.map((g) => (
+        <div key={g.pergunta} className={`mt-3 ${cartao}`}>
+          <p className="text-sm font-semibold text-brand-navy">{g.pergunta}</p>
+          <ul className="mt-3 flex flex-col gap-2">
+            {g.textos.map((t, i) => (
+              <li key={i} className="rounded-xl bg-brand-light px-4 py-3 text-sm text-slate-600">
+                {t}
+              </li>
+            ))}
+          </ul>
+        </div>
+      ))}
+    </>
+  );
+}
 
 export async function VisaoCoordenacao({
   titulo,
@@ -54,6 +76,13 @@ export async function VisaoCoordenacao({
   const respostas = blocos.reduce((t, b) => t + b.respostas, 0);
   const avaliados = professores.filter((p) => !p.suprimido).length;
   const ocultos = professores.length - avaliados;
+
+  const comentarios = await comentariosDaCoordenacao(
+    ciclo.id,
+    cursoIds,
+    new Set(professores.filter((p) => !p.suprimido).map((p) => p.refId)),
+  );
+  const temComentarios = comentarios.professores.length > 0 || comentarios.gerais.length > 0;
 
   const base = cursoAtual ? `/resultados/coordenacao/${cursoAtual}` : '/resultados/coordenacao';
   const aba = (ativa: boolean) =>
@@ -140,6 +169,36 @@ export async function VisaoCoordenacao({
 
       {/* Texto livre não entra em contagem: só o que foi moderado aparece, e em outro lugar. */}
       <PerguntasDoCiclo perguntas={perguntas.filter((q) => q.tipo !== 'TEXTO_LIVRE')} />
+
+      <section className="mt-10">
+        <h2 className="font-brand text-lg font-bold text-brand-navy">Comentários dos alunos</h2>
+        <p className="mt-1 text-xs text-slate-500">
+          Só aparecem os comentários aprovados na moderação, sem data nem turma, em ordem que não
+          indica quem respondeu primeiro. Professor com menos de {minimo} avaliações não tem os
+          comentários exibidos.
+        </p>
+
+        {!temComentarios && (
+          <p className={`mt-4 ${cartao} text-sm text-slate-500`}>
+            Nenhum comentário liberado para {cursoAtual ? 'este curso' : 'os seus cursos'} neste
+            ciclo.
+          </p>
+        )}
+
+        {comentarios.gerais.length > 0 && (
+          <div className="mt-6">
+            <h3 className={eyebrow}>Sobre o curso e a instituição</h3>
+            <Comentarios grupos={comentarios.gerais} />
+          </div>
+        )}
+
+        {comentarios.professores.map((p) => (
+          <div key={p.refId} className="mt-8">
+            <h3 className="font-brand text-base font-bold text-brand-navy">{p.nome}</h3>
+            <Comentarios grupos={p.comentarios} />
+          </div>
+        ))}
+      </section>
     </div>
   );
 }

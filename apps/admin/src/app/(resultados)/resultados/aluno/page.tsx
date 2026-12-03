@@ -47,5 +47,7 @@ export default async function Aluno({
   const curso = cursos.find((c) => c.id === sp.curso) ?? cursos[0];
   const ciclo = ciclos.find((c) => c.id === sp.ciclo) ?? ciclos[0];
 
-  return <VisaoAluno curso={curso} cursos={cursos} ciclo={ciclo} ciclos={ciclos} />;
+  return (
+    <VisaoAluno curso={curso} cursos={cursos} ciclo={ciclo} ciclos={ciclos} aoVivo={escopo.cpa} />
+  );
 }
