@@ -7,7 +7,7 @@ import Image from 'next/image';
 import Link from 'next/link';
 import { redirect } from 'next/navigation';
 import { prisma } from '@insted/database';
-import { PREFIXO_COMPLEMENTO } from '@insted/avaliacao';
+import { ehFormularioComplemento, prazoComHora } from '@/lib/complemento';
 import { respondenteAtual } from '@/lib/sessao';
 import { sair } from '../entrar/actions';
 
@@ -42,7 +42,7 @@ export default async function MinhasAvaliacoes() {
   // O complemento tem o mesmo ciclo da avaliação principal: sem o rótulo, o
   // aluno veria duas tarefas com o mesmo nome e não saberia qual é qual.
   const ehComplemento = (t: (typeof tarefas)[number]) =>
-    t.periodForm.form.nome.startsWith(PREFIXO_COMPLEMENTO);
+    ehFormularioComplemento(t.periodForm.form.nome);
   const titulo = (t: (typeof tarefas)[number]) =>
     ehComplemento(t) ? `Professores que faltaram — ${t.period.nome}` : t.period.nome;
 
@@ -114,7 +114,7 @@ export default async function MinhasAvaliacoes() {
                           : 'bg-slate-100 text-slate-500'
                       }`}
                     >
-                      {p.texto}
+                      {ehComplemento(t) ? `até ${prazoComHora(t.period.fechaEm)}` : p.texto}
                     </span>
                   </div>
 

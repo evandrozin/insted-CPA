@@ -17,6 +17,7 @@ import { respondenteAtual } from '@/lib/sessao';
 import { salvarEtapa, enviar } from '../actions';
 import { PerguntaCondicional } from '@/components/PerguntaCondicional';
 import { lerCondicao, condicaoSatisfeita } from '@/lib/condicao';
+import { ehFormularioComplemento, prazoComHora } from '@/lib/complemento';
 
 export const dynamic = 'force-dynamic';
 
@@ -47,12 +48,14 @@ export default async function Responder({
     where: { id: taskId },
     include: {
       period: { select: { nome: true, status: true, fechaEm: true, mensagemBoasVindas: true } },
+      periodForm: { select: { form: { select: { nome: true } } } },
       alvos: { orderBy: { ordem: 'asc' } },
       rascunhos: true,
     },
   });
 
   if (!task || task.respondentId !== eu.id) notFound();
+  const complemento = ehFormularioComplemento(task.periodForm.form.nome);
   // Retirado do ciclo: para o aluno a tarefa deixa de existir. A mesma resposta
   // de "não é sua" — dizer "você foi retirado" a quem abriu um link antigo
   // seria uma explicação que a CPA não pediu para dar.
@@ -140,6 +143,11 @@ export default async function Responder({
             {revisao ? 'revisão' : `${etapa} de ${total}`}
           </p>
         </div>
+        {complemento && (
+          <p className="mt-1 text-xs font-semibold text-brand-orange">
+            Prazo para enviar: {prazoComHora(task.period.fechaEm)}
+          </p>
+        )}
         <div className="mt-2 h-1.5 w-full overflow-hidden rounded-full bg-slate-100">
           <div
             className="h-full rounded-full bg-brand-teal transition-all"
