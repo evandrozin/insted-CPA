@@ -990,3 +990,66 @@ export async function atualizarCardsDoRespondente(
     `/periodos/${periodId}/respondentes/${taskId}?ok=${r.removidos}.${r.rascunhosDescartados}.${r.incluidos}`,
   );
 }
+
+// ============================================================================
+// LIBERAÇÃO DOS RESULTADOS POR PÚBLICO
+// ============================================================================
+
+const PUBLICOS_DE_RESULTADO = {
+  diretoria: 'liberaDiretoriaEm',
+  coordenacao: 'liberaCoordenacaoEm',
+  professores: 'liberaProfessoresEm',
+  alunos: 'liberaAlunosEm',
+} as const;
+
+/**
+ * Libera, agenda ou recolhe o resultado para UM público (ver `lib/escopo.ts`).
+ *
+ * É assim que a abertura é escalonada: a CPA solta coordenação, depois
+ * professores, depois diretoria e alunos, cada um na sua data.
+ *
+ * A data digitada é lida no horário da instituição (Cuiabá, UTC-4). Sem data, é
+ * "agora". Só com a coleta encerrada: antes disso há resposta chegando, e
+ * mostrar média de um ciclo aberto a quem avalia ou é avaliado contamina a coleta.
+ */
+export async function definirLiberacao(acao: string, dados: FormData): Promise<void> {
+  await exigirPainel();
+
+  const periodId = String(dados.get('periodId') ?? '');
+  const publico = String(dados.get('publico') ?? '') as keyof typeof PUBLICOS_DE_RESULTADO;
+  const campo = PUBLICOS_DE_RESULTADO[publico];
+  if (!campo) throw new Error('Público inválido.');
+
+  const { status } = await estado(periodId);
+  if (acao !== 'recolher' && status !== 'ENCERRADO' && status !== 'PUBLICADO') {
+    throw new Error('Encerre a coleta antes de liberar os resultados.');
+  }
+
+  let valor: Date | null;
+  if (acao === 'recolher') {
+    valor = null;
+  } else if (acao === 'liberar' || acao === 'agendar') {
+    const digitada = String(dados.get('quando') ?? '').trim();
+    if (acao === 'liberar' || !digitada) {
+      valor = new Date();
+    } else {
+      // datetime-local vem sem fuso: "2026-12-10T08:00". É hora de Cuiabá.
+      valor = new Date(`${digitada}:00-04:00`);
+      if (Number.isNaN(valor.getTime())) throw new Error('Data inválida.');
+    }
+  } else {
+    throw new Error('Ação inválida.');
+  }
+
+  await prisma.evaluationPeriod.update({ where: { id: periodId }, data: { [campo]: valor } });
+  await prisma.auditLog.create({
+    data: {
+      acao: 'RESULTS_RELEASE',
+      entidade: 'EvaluationPeriod',
+      entidadeId: periodId,
+      dadosDepois: { publico, liberaEm: valor ? valor.toISOString() : null },
+    },
+  });
+
+  revalidatePath(`/periodos/${periodId}`);
+}

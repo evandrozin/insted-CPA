@@ -1,6 +1,6 @@
 import Image from 'next/image';
 import Link from 'next/link';
-import { escopoAtual, ROTULO_VISAO, type Visao } from '@/lib/escopo';
+import { escopoAtual, ROTULO_VISAO, VISOES_PRONTAS } from '@/lib/escopo';
 import { sair } from '@/app/entrar/actions';
 
 /**
@@ -13,12 +13,9 @@ import { sair } from '@/app/entrar/actions';
  */
 export const dynamic = 'force-dynamic';
 
-/** Visões que já têm tela. As demais entram aqui conforme forem construídas. */
-const PRONTAS: Visao[] = ['coordenacao'];
-
 export default async function ResultadosLayout({ children }: { children: React.ReactNode }) {
   const escopo = await escopoAtual();
-  const visoes = escopo.visoes.filter((v) => PRONTAS.includes(v));
+  const visoes = escopo.visoes.filter((v) => VISOES_PRONTAS.includes(v));
 
   return (
     <div className="min-h-screen">

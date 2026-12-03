@@ -1,5 +1,5 @@
 import { redirect } from 'next/navigation';
-import { ciclosDaVisao, escopoAtual } from '@/lib/escopo';
+import { ciclosDaVisao, escopoAtual, VISOES_PRONTAS } from '@/lib/escopo';
 
 export const dynamic = 'force-dynamic';
 
@@ -8,7 +8,7 @@ export default async function Resultados() {
   const escopo = await escopoAtual();
 
   for (const visao of ['diretoria', 'coordenacao', 'professor', 'aluno'] as const) {
-    if (visao !== 'coordenacao') continue; // as demais entram conforme forem construídas
+    if (!VISOES_PRONTAS.includes(visao)) continue;
     if (!escopo.visoes.includes(visao)) continue;
     if ((await ciclosDaVisao(escopo, visao)).length > 0) redirect(`/resultados/${visao}`);
   }

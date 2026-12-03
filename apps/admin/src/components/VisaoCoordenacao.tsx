@@ -138,7 +138,8 @@ export async function VisaoCoordenacao({
         />
       </div>
 
-      <PerguntasDoCiclo perguntas={perguntas} />
+      {/* Texto livre não entra em contagem: só o que foi moderado aparece, e em outro lugar. */}
+      <PerguntasDoCiclo perguntas={perguntas.filter((q) => q.tipo !== 'TEXTO_LIVRE')} />
     </div>
   );
 }

@@ -245,3 +245,104 @@ export async function mediasPorCurso(
 
   return linhas.map((l) => ({ ...l, suprimido: l.respondentes < minimo }));
 }
+
+/**
+ * Média por disciplina e turma de UM professor — o que ele enxerga na própria
+ * tela. `refId` é a oferta (TeachingAssignment); `detalhe` diz curso e turma.
+ * Oferta com menos respondentes que o mínimo vem marcada como suprimida.
+ */
+export async function mediasPorOferta(
+  periodId: string,
+  minimo: number,
+  professorId: string,
+): Promise<MediaPorAlvo[]> {
+  const linhas = await prisma.$queryRaw<Omit<MediaPorAlvo, 'suprimido'>[]>`
+    SELECT ta.id                                  AS "refId",
+           s.nome                                 AS nome,
+           c.nome || ' · ' || sc.codigo           AS detalhe,
+           ROUND(AVG(a."valorNumerico") FILTER (WHERE ${NUMERICAS})::numeric, 2)::float8 AS media,
+           COUNT(a.id) FILTER (WHERE ${NUMERICAS})::int AS respostas,
+           COUNT(DISTINCT rs.id)::int             AS respondentes
+      FROM response_sets rs
+      JOIN teaching_assignments ta ON ta.id = rs."targetRefId"
+      JOIN subjects s       ON s.id = ta."subjectId"
+      JOIN school_classes sc ON sc.id = ta."classId"
+      JOIN courses c        ON c.id = sc."courseId"
+      JOIN answers a        ON a."responseSetId" = rs.id
+      JOIN questions q      ON q.id = a."questionId"
+     WHERE rs."periodId" = ${periodId} ${recorte({ professorId })}
+     GROUP BY ta.id, s.nome, c.nome, sc.codigo
+     ORDER BY s.nome, c.nome, sc.codigo
+  `;
+  return linhas.map((l) => ({ ...l, suprimido: l.respondentes < minimo }));
+}
+
+/** Média de TODOS os professores no recorte — a régua que o professor vê ao lado da dele. */
+export async function mediaDosProfessores(
+  periodId: string,
+  filtro: FiltroResultado = {},
+): Promise<{ media: number | null; respondentes: number }> {
+  const [r] = await prisma.$queryRaw<{ media: number | null; respondentes: number }[]>`
+    SELECT ROUND(AVG(a."valorNumerico") FILTER (WHERE ${NUMERICAS})::numeric, 2)::float8 AS media,
+           COUNT(DISTINCT rs.id)::int AS respondentes
+      FROM response_sets rs
+      JOIN answers a   ON a."responseSetId" = rs.id
+      JOIN questions q ON q.id = a."questionId"
+     WHERE rs."periodId" = ${periodId}
+       AND rs."targetType" = 'PROFESSOR_DISCIPLINA'
+       AND rs."respondentRole" = 'ALUNO'
+       ${recorte(filtro)}
+  `;
+  return r ?? { media: null, respondentes: 0 };
+}
+
+/** Cursos em que o professor foi avaliado neste ciclo (o curso da oferta). */
+export async function cursosDoProfessor(
+  periodId: string,
+  professorId: string,
+): Promise<{ id: string; nome: string }[]> {
+  return prisma.$queryRaw<{ id: string; nome: string }[]>`
+    SELECT DISTINCT c.id AS id, c.nome AS nome
+      FROM response_sets rs
+      JOIN teaching_assignments ta ON ta.id = rs."targetRefId"
+      JOIN school_classes sc ON sc.id = ta."classId"
+      JOIN courses c ON c.id = sc."courseId"
+     WHERE rs."periodId" = ${periodId} ${recorte({ professorId })}
+     ORDER BY c.nome
+  `;
+}
+
+/**
+ * Comentários aprovados na moderação sobre UM professor, agrupados por pergunta.
+ *
+ * Sem data, sem turma, sem ordem de envio: a ordem é a do identificador, que não
+ * guarda relação com quem respondeu primeiro. Texto livre é o campo em que mais
+ * facilmente se reconhece alguém — por isso só passa o que foi moderado.
+ */
+export async function comentariosDoProfessor(
+  periodId: string,
+  professorId: string,
+): Promise<{ pergunta: string; textos: string[] }[]> {
+  const linhas = await prisma.answer.findMany({
+    where: {
+      responseSet: { periodId, teacherId: professorId, targetType: 'PROFESSOR_DISCIPLINA' },
+      question: { tipo: 'TEXTO_LIVRE' },
+      moderacao: 'APROVADO',
+      valorTexto: { not: null },
+    },
+    select: { id: true, valorTexto: true, question: { select: { enunciado: true, ordem: true } } },
+    orderBy: { id: 'asc' },
+  });
+
+  const porPergunta = new Map<string, { ordem: number; textos: string[] }>();
+  for (const l of linhas) {
+    const texto = l.valorTexto?.trim();
+    if (!texto) continue;
+    const g = porPergunta.get(l.question.enunciado) ?? { ordem: l.question.ordem, textos: [] };
+    g.textos.push(texto);
+    porPergunta.set(l.question.enunciado, g);
+  }
+  return [...porPergunta.entries()]
+    .sort((a, b) => a[1].ordem - b[1].ordem)
+    .map(([pergunta, g]) => ({ pergunta, textos: g.textos }));
+}

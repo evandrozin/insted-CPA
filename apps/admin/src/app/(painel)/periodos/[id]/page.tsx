@@ -18,6 +18,7 @@ import {
   abrirCiclo,
   encerrarCiclo,
   publicarResultados,
+  definirLiberacao,
   excluirCiclo,
   duplicarCiclo,
 } from '../actions';
@@ -687,6 +688,96 @@ export default async function Ciclo({
             Depois de aberto, semestres e formulários ficam congelados.
           </p>
         </div>
+      </section>
+
+{/* ------------------------------------- liberar resultados por público */}
+      <section className="mt-10">
+        <div className="flex items-baseline gap-3">
+          <span className="flex h-6 w-6 items-center justify-center rounded-full bg-brand-teal text-[11px] font-bold text-white">5</span>
+          <h2 className="font-brand text-lg font-bold tracking-tight text-brand-navy">
+            Liberar os resultados
+          </h2>
+        </div>
+        <p className="mt-2 max-w-2xl text-xs text-slate-500">
+          Cada público passa a ver o que lhe cabe a partir da data que você definir — assim a
+          abertura pode ser escalonada. A CPA vê sempre. Só com a coleta encerrada. Recolher
+          esconde de novo, sem apagar nada.
+        </p>
+
+        <div className="mt-4 flex flex-col gap-3">
+          {(
+            [
+              ['coordenacao', 'Coordenação', 'Os cursos de cada coordenador: professores, disciplinas e perguntas.', ciclo.liberaCoordenacaoEm],
+              ['professores', 'Professores', 'Cada professor vê só as próprias notas e os comentários moderados.', ciclo.liberaProfessoresEm],
+              ['diretoria', 'Diretoria', 'A instituição inteira, por professor e por curso.', ciclo.liberaDiretoriaEm],
+              ['alunos', 'Alunos', 'Devolutiva por curso, sem nome de professor.', ciclo.liberaAlunosEm],
+            ] as const
+          ).map(([publico, rotulo, descricao, em]) => {
+            const agora = Date.now();
+            const liberado = em && em.getTime() <= agora;
+            const agendado = em && em.getTime() > agora;
+            const quando = em
+              ? em.toLocaleString('pt-BR', {
+                  timeZone: 'America/Cuiaba',
+                  day: '2-digit',
+                  month: '2-digit',
+                  year: 'numeric',
+                  hour: '2-digit',
+                  minute: '2-digit',
+                })
+              : null;
+            const podeLiberar = ciclo.status === 'ENCERRADO' || ciclo.status === 'PUBLICADO';
+            return (
+              <form
+                key={publico}
+                className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-brand-navy/10 bg-white px-5 py-4"
+              >
+                <input type="hidden" name="periodId" value={ciclo.id} />
+                <input type="hidden" name="publico" value={publico} />
+                <div className="min-w-0 flex-1">
+                  <p className="flex flex-wrap items-center gap-2 text-sm font-semibold text-brand-navy">
+                    {rotulo}
+                    <span
+                      className={`rounded px-2 py-0.5 text-[10px] font-semibold uppercase tracking-[0.06em] ${
+                        liberado
+                          ? 'bg-brand-teal/10 text-brand-teal-hover'
+                          : agendado
+                            ? 'bg-brand-orange/10 text-brand-orange'
+                            : 'bg-slate-100 text-slate-500'
+                      }`}
+                    >
+                      {liberado ? `liberado em ${quando}` : agendado ? `agendado para ${quando}` : 'não liberado'}
+                    </span>
+                  </p>
+                  <p className="mt-1 text-xs text-slate-500">{descricao}</p>
+                </div>
+                <div className="flex flex-wrap items-center gap-2">
+                  <input
+                    type="datetime-local"
+                    name="quando"
+                    aria-label={`Data de liberação — ${rotulo}`}
+                    className="rounded-lg border border-brand-navy/15 bg-white px-2 py-1.5 text-xs text-brand-navy"
+                  />
+                  <button formAction={definirLiberacao.bind(null, 'agendar')} disabled={!podeLiberar} className={btn}>
+                    Agendar
+                  </button>
+                  <button formAction={definirLiberacao.bind(null, 'liberar')} disabled={!podeLiberar} className={btnPrimario}>
+                    Liberar agora
+                  </button>
+                  {em && (
+                    <button formAction={definirLiberacao.bind(null, 'recolher')} className={btn}>
+                      Recolher
+                    </button>
+                  )}
+                </div>
+              </form>
+            );
+          })}
+        </div>
+        <p className="mt-2 text-[11px] text-slate-400">
+          Datas no horário de Cuiabá. Ordem sugerida: coordenação, professores, diretoria e, por
+          último, alunos.
+        </p>
       </section>
 
       {/* ------------------------------------------------- próximo ciclo */}
