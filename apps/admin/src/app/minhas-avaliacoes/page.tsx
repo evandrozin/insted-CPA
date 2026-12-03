@@ -7,6 +7,7 @@ import Image from 'next/image';
 import Link from 'next/link';
 import { redirect } from 'next/navigation';
 import { prisma } from '@insted/database';
+import { PREFIXO_COMPLEMENTO } from '@insted/avaliacao';
 import { respondenteAtual } from '@/lib/sessao';
 import { sair } from '../entrar/actions';
 
@@ -32,10 +33,18 @@ export default async function MinhasAvaliacoes() {
     },
     include: {
       period: { select: { nome: true, ano: true, fechaEm: true, status: true } },
+      periodForm: { select: { form: { select: { nome: true } } } },
       _count: { select: { alvos: true } },
     },
     orderBy: { period: { fechaEm: 'asc' } },
   });
+
+  // O complemento tem o mesmo ciclo da avaliação principal: sem o rótulo, o
+  // aluno veria duas tarefas com o mesmo nome e não saberia qual é qual.
+  const ehComplemento = (t: (typeof tarefas)[number]) =>
+    t.periodForm.form.nome.startsWith(PREFIXO_COMPLEMENTO);
+  const titulo = (t: (typeof tarefas)[number]) =>
+    ehComplemento(t) ? `Professores que faltaram — ${t.period.nome}` : t.period.nome;
 
   const pendentes = tarefas.filter((t) => t.status !== 'CONCLUIDA' && t.period.status === 'ABERTO');
   const feitas = tarefas.filter((t) => t.status === 'CONCLUIDA');
@@ -89,10 +98,13 @@ export default async function MinhasAvaliacoes() {
                   <div className="flex flex-wrap items-start justify-between gap-3">
                     <div className="min-w-0">
                       <p className="font-brand text-lg font-semibold text-brand-navy">
-                        {t.period.nome}
+                        {titulo(t)}
                       </p>
                       <p className="mt-1 text-sm text-slate-500">
-                        {t._count.alvos} etapas · cerca de 5 minutos
+                        {ehComplemento(t)
+                          ? `Complemento da sua avaliação: só ${t._count.alvos === 1 ? 'o professor que' : 'os professores que'} ficou${t._count.alvos === 1 ? '' : 'ram'} de fora · `
+                          : ''}
+                        {t._count.alvos} {t._count.alvos === 1 ? 'etapa' : 'etapas'} · cerca de 5 minutos
                       </p>
                     </div>
                     <span
@@ -141,7 +153,7 @@ export default async function MinhasAvaliacoes() {
                 key={t.id}
                 className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-brand-navy/10 bg-white px-5 py-3"
               >
-                <span className="text-sm text-slate-500">{t.period.nome}</span>
+                <span className="text-sm text-slate-500">{titulo(t)}</span>
                 <span className="rounded bg-brand-teal/10 px-2 py-0.5 text-[11px] font-semibold text-brand-teal-hover">
                   enviada
                 </span>

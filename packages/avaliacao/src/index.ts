@@ -1,7 +1,8 @@
-export { GeradorDeAlvos } from './gerar-alvos.js';
+export { GeradorDeAlvos, PREFIXO_COMPLEMENTO } from './gerar-alvos.js';
 export type {
   ResultadoGeracao,
   ResultadoInclusao,
+  ResultadoComplemento,
   EscopoGeracao,
   PreviaDoEscopo,
   CardDaTarefa,

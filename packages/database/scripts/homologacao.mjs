@@ -139,6 +139,10 @@ switch (comando) {
     rodar(['tsx', 'prisma/formulario-tecnico-administrativo.ts']);
     break;
 
+  case 'formulario-complemento':
+    rodar(['tsx', 'prisma/formulario-complemento-professor.ts', ...resto]);
+    break;
+
   case 'formulario-egressos':
     rodar(['tsx', 'prisma/formulario-egressos.ts']);
     break;

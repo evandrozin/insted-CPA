@@ -47,6 +47,19 @@ const modalidadeEfetiva = (m: Modalidade): Modalidade =>
 const comEmBranco = (ms: Modalidade[]): Modalidade[] =>
   ms.includes('PRESENCIAL') && !ms.includes('NAO_INFORMADA') ? [...ms, 'NAO_INFORMADA'] : ms;
 
+/**
+ * Formulário complementar: só o bloco de professor, para quem já concluiu o
+ * principal e ficou sem avaliar algum professor. Reconhecido pelo prefixo do
+ * nome (sem coluna nova, para não exigir migração) — o script
+ * `formulario-complemento-professor` cria o formulário com este prefixo.
+ *
+ * Fica FORA de `gerar`, `incluir` e `previa`: se entrasse, cada aluno elegível
+ * receberia uma segunda tarefa com todos os professores dele, e as respostas
+ * contariam em dobro. Só `complementar` o alcança.
+ */
+export const PREFIXO_COMPLEMENTO = 'Complemento — ';
+const ehComplemento = (f: FormDoCiclo): boolean => f.form.nome.startsWith(PREFIXO_COMPLEMENTO);
+
 type Progresso = (msg: string) => void;
 
 export type ResultadoGeracao = {
@@ -145,6 +158,20 @@ export type ResultadoAtualizacao = {
   incluidos: number;
 };
 
+export type ResultadoComplemento = {
+  /** Alunos com tarefa concluída no recorte. */
+  candidatos: number;
+  /** Concluíram e já avaliaram todos os professores que o formulário alcança. */
+  semFalta: number;
+  jaTemComplemento: number;
+  /** Tarefas complementares criadas (ou que seriam, em simulação). */
+  tarefas: number;
+  cards: number;
+  /** Quantos alunos passam a ver cada professor. */
+  porProfessor: Record<string, number>;
+  detalhe: { matricula: string; nome: string; cards: number }[];
+};
+
 export type ResultadoInclusao = {
   incluidos: { matricula: string; nome: string; cards: number }[];
   recusados: { matricula: string; nome: string | null; motivo: string }[];
@@ -231,7 +258,7 @@ export class GeradorDeAlvos {
 
   // ───────────────────────────────────────────────────────────── contexto
 
-  private async contexto(periodId: string): Promise<Contexto> {
+  private async contexto(periodId: string, comComplemento = false): Promise<Contexto> {
     const periodo = await this.prisma.evaluationPeriod.findUnique({
       where: { id: periodId },
       include: {
@@ -286,7 +313,9 @@ export class GeradorDeAlvos {
       // Egresso responde por página pública, sem tarefa: não há ninguém a quem
       // gerar cards, e tratá-lo como papel de usuário consultaria um papel que
       // não existe.
-      formularios: periodo.formularios.filter((f) => f.publico !== 'EGRESSO'),
+      formularios: periodo.formularios.filter(
+        (f) => f.publico !== 'EGRESSO' && (comComplemento || !ehComplemento(f)),
+      ),
       termIds: terms.map((t) => t.id),
       rotuloTerm: new Map(terms.map((t) => [t.id, t.rotulo ?? t.codigo])),
       multiSemestre: terms.length > 1,
@@ -726,9 +755,28 @@ export class GeradorDeAlvos {
     });
     if (!task) throw new Error('Tarefa não encontrada.');
 
-    const ctx = await this.contexto(task.periodId);
+    const ctx = await this.contexto(task.periodId, true);
     const periodForm = ctx.formularios.find((f) => f.id === task.periodFormId);
     if (!periodForm) throw new Error('O formulário desta tarefa não está mais no ciclo.');
+
+    // Tarefa complementar: os cards são exatamente os que a CPA escolheu ao
+    // gerá-la (quem ficou sem avaliar). Recalcular "o que o gerador produziria"
+    // traria de volta todos os professores do aluno, inclusive os já avaliados.
+    if (ehComplemento(periodForm)) {
+      const atuais = await this.prisma.evaluationTaskTarget.findMany({
+        where: { taskId },
+        orderBy: { ordem: 'asc' },
+        select: {
+          blockId: true,
+          targetType: true,
+          targetRefId: true,
+          rotulo: true,
+          subtitulo: true,
+          ordem: true,
+        },
+      });
+      return { task, periodForm, alvos: atuais as Alvo[], complementar: true };
+    }
 
     let alvos: Alvo[];
     if (periodForm.publico === 'ALUNO') {
@@ -741,7 +789,7 @@ export class GeradorDeAlvos {
       alvos = this.alvosDeEquipe(ctx, periodForm, escopo, []);
     }
 
-    return { task, periodForm, alvos };
+    return { task, periodForm, alvos, complementar: false };
   }
 
   /**
@@ -753,7 +801,7 @@ export class GeradorDeAlvos {
    * só no que ela mesma confirmar.
    */
   async planejarTarefa(taskId: string): Promise<PlanoDaTarefa> {
-    const { task, periodForm, alvos } = await this.cardsDesejados(taskId);
+    const { task, periodForm, alvos, complementar } = await this.cardsDesejados(taskId);
 
     const chave = (blockId: string, ref: string | null) => `${blockId}|${ref ?? ''}`;
     const desejados = new Set(alvos.map((a) => chave(a.blockId, a.targetRefId)));
@@ -813,8 +861,9 @@ export class GeradorDeAlvos {
     const existentes = new Set(atuais.map((t) => chave(t.blockId, t.targetRefId)));
     const faltam = alvos.filter((a) => !existentes.has(chave(a.blockId, a.targetRefId)));
 
-    const bloqueio =
-      task.status === 'CONCLUIDA'
+    const bloqueio = complementar
+      ? 'Tarefa complementar: os cards são os professores que a pessoa ficou sem avaliar e não são revisados aqui.'
+      : task.status === 'CONCLUIDA'
         ? 'Esta tarefa já foi enviada: os cards dela não mudam mais.'
         : task.status === 'DISPENSADA'
           ? 'Esta pessoa foi retirada do ciclo. Recoloque-a antes de mexer nos cards.'
@@ -1164,6 +1213,108 @@ export class GeradorDeAlvos {
       r.avisos.push(
         `${r.respondentesSemAlvo} alunos ficaram sem nenhum alvo e não receberam tarefa.`,
       );
+    }
+
+    return r;
+  }
+
+  // ─────────────────────────────────────────────────────────── complemento
+
+  /**
+   * Tarefa complementar para quem JÁ concluiu e ficou sem avaliar professores.
+   *
+   * Só alcança alunos com tarefa CONCLUÍDA neste ciclo. Quem ainda não enviou
+   * recebe os cards que faltam pela revisão da própria tarefa — e uma segunda
+   * tarefa para ele duplicaria o trabalho.
+   *
+   * Os cards são as ofertas do aluno que o formulário complementar (mesma regra
+   * do principal, só o bloco de professor) produziria MENOS as que já estão em
+   * alguma tarefa dele no ciclo. Assim o aluno nunca reavalia quem já avaliou.
+   *
+   * Não toca em tarefa existente e não apaga nada: as respostas já enviadas
+   * seguem como estão, e as novas entram no mesmo ciclo — mesmo relatório,
+   * mesmo CSV. Com `simular`, só conta.
+   */
+  async complementar(
+    periodId: string,
+    periodFormId: string,
+    opcoes: { cursos?: string[]; matriculas?: string[]; simular?: boolean } = {},
+  ): Promise<ResultadoComplemento> {
+    const ctx = await this.contexto(periodId, true);
+    const form = ctx.formularios.find((f) => f.id === periodFormId);
+    if (!form || !ehComplemento(form) || form.publico !== 'ALUNO') {
+      throw new Error(
+        `O formulário informado não é um complemento de aluno deste ciclo (nome deve começar por "${PREFIXO_COMPLEMENTO}").`,
+      );
+    }
+
+    const alunos = await this.prisma.user.findMany({
+      where: {
+        role: 'ALUNO',
+        status: 'ATIVO',
+        deletadoEm: null,
+        ...(opcoes.matriculas?.length ? { matricula: { in: opcoes.matriculas } } : {}),
+        // Concluiu algum formulário principal do ciclo.
+        tarefas: {
+          some: { periodId, status: 'CONCLUIDA', periodFormId: { not: periodFormId } },
+        },
+        AND: this.filtrosDeAluno(ctx, { cursos: opcoes.cursos }),
+      },
+      select: {
+        id: true,
+        matricula: true,
+        nome: true,
+        tarefas: {
+          where: { periodId },
+          select: { periodFormId: true, alvos: { select: { targetType: true, targetRefId: true } } },
+        },
+      },
+      orderBy: { nome: 'asc' },
+    });
+
+    const r: ResultadoComplemento = {
+      candidatos: alunos.length,
+      semFalta: 0,
+      jaTemComplemento: 0,
+      tarefas: 0,
+      cards: 0,
+      porProfessor: {},
+      detalhe: [],
+    };
+
+    for (const aluno of alunos) {
+      if (aluno.tarefas.some((t) => t.periodFormId === periodFormId)) {
+        r.jaTemComplemento++;
+        continue;
+      }
+
+      const jaTem = new Set(
+        aluno.tarefas.flatMap((t) =>
+          t.alvos
+            .filter((a) => a.targetType === 'PROFESSOR_DISCIPLINA' && a.targetRefId)
+            .map((a) => a.targetRefId as string),
+        ),
+      );
+
+      const { alvos } = await this.alvosDoAluno(ctx, form, aluno.id);
+      const faltam = alvos
+        .filter((a) => a.targetType === 'PROFESSOR_DISCIPLINA' && !jaTem.has(a.targetRefId ?? ''))
+        .map((a, i) => ({ ...a, ordem: i }));
+
+      if (faltam.length === 0) {
+        r.semFalta++;
+        continue;
+      }
+
+      if (!opcoes.simular) {
+        const res = await this.gravar(periodId, periodFormId, aluno.id, faltam, true);
+        if (res !== 'gravada') continue;
+      }
+
+      r.tarefas++;
+      r.cards += faltam.length;
+      r.detalhe.push({ matricula: aluno.matricula, nome: aluno.nome, cards: faltam.length });
+      for (const f of faltam) r.porProfessor[f.rotulo] = (r.porProfessor[f.rotulo] ?? 0) + 1;
     }
 
     return r;

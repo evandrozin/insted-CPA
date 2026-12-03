@@ -87,6 +87,42 @@ async function main() {
       return;
     }
 
+    /**
+     * Tarefa complementar: só os professores que o aluno que JÁ concluiu ficou
+     * sem avaliar. Sem --gravar, apenas simula (conta e mostra, não escreve).
+     *
+     *   npm run alvos -- complementar --periodo=<id> --form=<periodFormId> \
+     *                                 [--curso=<id>,<id>] [--ra=A,B] [--gravar]
+     */
+    case 'complementar': {
+      const periodId = o.periodo;
+      const formId = o.form;
+      if (!periodId || !formId) {
+        throw new Error('Informe --periodo=<id> e --form=<PeriodForm do complemento>.');
+      }
+      const lista = (v?: string) => (v ? v.split(',').map((x) => x.trim()).filter(Boolean) : undefined);
+      const gravar = 'gravar' in o || process.argv.includes('--gravar');
+
+      const r = await new GeradorDeAlvos(prisma, log).complementar(periodId, formId, {
+        cursos: lista(o.curso),
+        matriculas: lista(o.ra),
+        simular: !gravar,
+      });
+
+      log('\n─────────────────────────────────────');
+      log(gravar ? '  GRAVADO' : '  SIMULAÇÃO — nada foi gravado');
+      log(`  alunos que concluíram ........ ${r.candidatos}`);
+      log(`  sem professor faltando ....... ${r.semFalta}`);
+      log(`  já tinham complemento ........ ${r.jaTemComplemento}`);
+      log(`  tarefas complementares ....... ${r.tarefas}`);
+      log(`  cards (professores) .......... ${r.cards}`);
+      log('─────────────────────────────────────');
+      for (const [prof, n] of Object.entries(r.porProfessor).sort((a, b) => b[1] - a[1])) {
+        log(`  ${String(n).padStart(4)} alunos  ${prof}`);
+      }
+      return;
+    }
+
     /** Mostra exatamente o questionário que um aluno receberia. */
     case 'previa': {
       const ra = o.ra;
