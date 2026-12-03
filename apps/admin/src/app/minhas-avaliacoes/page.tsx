@@ -8,6 +8,7 @@ import Link from 'next/link';
 import { redirect } from 'next/navigation';
 import { prisma } from '@insted/database';
 import { ehFormularioComplemento, prazoComHora } from '@/lib/complemento';
+import { temResultadoLiberado } from '@/lib/escopo';
 import { respondenteAtual } from '@/lib/sessao';
 import { sair } from '../entrar/actions';
 
@@ -46,6 +47,10 @@ export default async function MinhasAvaliacoes() {
   const titulo = (t: (typeof tarefas)[number]) =>
     ehComplemento(t) ? `Professores que faltaram — ${t.period.nome}` : t.period.nome;
 
+  // Quem coordena, leciona ou dirige ganha a porta para os resultados — só quando
+  // a CPA liberou algo para o seu público.
+  const verResultados = await temResultadoLiberado(eu);
+
   const pendentes = tarefas.filter((t) => t.status !== 'CONCLUIDA' && t.period.status === 'ABERTO');
   // A complementar já enviada não aparece: a CPA tirou essa etapa do ar e não
   // quer o link nem o histórico dela na tela do aluno. A resposta continua salva.
@@ -72,6 +77,15 @@ export default async function MinhasAvaliacoes() {
           </button>
         </form>
       </header>
+
+      {verResultados && (
+        <Link
+          href="/resultados"
+          className="mt-8 block rounded-2xl border border-brand-teal/30 bg-brand-teal/5 px-5 py-4 text-sm font-semibold text-brand-teal-hover transition-colors hover:border-brand-teal/60"
+        >
+          Ver os resultados da avaliação →
+        </Link>
+      )}
 
       <h1 className="mt-10 font-brand text-2xl font-bold tracking-tight text-brand-navy">
         Suas avaliações

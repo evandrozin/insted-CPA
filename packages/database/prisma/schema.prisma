@@ -30,6 +30,11 @@ enum Role {
   /// Não vem do JACAD: a API acadêmica não conhece quem não é aluno nem
   /// docente. Esses cadastros nascem no painel.
   TECNICO_ADMIN
+  /// Diretoria: só lê os resultados, por professor, quando a CPA libera.
+  DIRETORIA
+  /// Coordenador de curso que não é docente. Quem é docente e coordena entra como
+  /// PROFESSOR: a visão de coordenação vem de `Course.coordenadorId`, não do papel.
+  COORDENADOR
 }
 
 enum UserStatus {
@@ -548,6 +553,13 @@ model EvaluationPeriod {
   fechaEm                 DateTime
   /// Libera os relatórios para gestores/professores
   publicaResultadosEm     DateTime?
+  /// Abertura ESCALONADA dos resultados: cada público passa a ver o que lhe cabe a
+  /// partir da sua data (nula = ainda não liberado). O ciclo precisa estar
+  /// ENCERRADO ou PUBLICADO; a CPA (ADMIN/GESTOR) vê sempre.
+  liberaDiretoriaEm       DateTime?
+  liberaCoordenacaoEm     DateTime?
+  liberaProfessoresEm     DateTime?
+  liberaAlunosEm          DateTime?
   /// Nº mínimo de respostas por alvo para exibir resultado (k-anonimato).
   minimoRespostasExibicao Int          @default(5)
   mensagemBoasVindas      String?

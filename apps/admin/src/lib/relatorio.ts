@@ -59,6 +59,42 @@ export type MediaPorAlvo = {
   suprimido: boolean;
 };
 
+/**
+ * Recorte de quem pede o resultado (ver `escopo.ts`). Sem filtro, é o ciclo todo
+ * — o que a CPA vê.
+ *
+ * - `professorId`: só o que foi dito sobre esse professor.
+ * - `cursoIds`: só os cursos informados. Para o professor avaliado, o curso é o da
+ *   OFERTA (turma onde ele leciona) — `response_sets.courseId` não é preenchido nas
+ *   respostas de aluno. Para o restante, é o curso de quem respondeu. Resposta de
+ *   docente nunca entra: coordenador não lê o que o corpo docente disse.
+ */
+export type FiltroResultado = { cursoIds?: string[]; professorId?: string };
+
+function recorte(f: FiltroResultado = {}): Prisma.Sql {
+  const partes: Prisma.Sql[] = [];
+  if (f.professorId) {
+    partes.push(
+      Prisma.sql`AND rs."teacherId" = ${f.professorId} AND rs."targetType" = 'PROFESSOR_DISCIPLINA'`,
+    );
+  }
+  if (f.cursoIds) {
+    if (f.cursoIds.length === 0) {
+      partes.push(Prisma.sql`AND false`);
+    } else {
+      partes.push(Prisma.sql`AND rs."respondentRole" = 'ALUNO' AND (
+        (rs."targetType" = 'PROFESSOR_DISCIPLINA' AND rs."targetRefId" IN (
+           SELECT ta.id FROM teaching_assignments ta
+             JOIN school_classes sc ON sc.id = ta."classId"
+            WHERE sc."courseId" IN (${Prisma.join(f.cursoIds)})))
+        OR (rs."targetType" <> 'PROFESSOR_DISCIPLINA'
+            AND rs."respondentCourseId" IN (${Prisma.join(f.cursoIds)}))
+      )`);
+    }
+  }
+  return partes.length > 0 ? Prisma.join(partes, ' ') : Prisma.empty;
+}
+
 /** Respostas que entram em média: numéricas, com peso, e não "não se aplica". */
 const NUMERICAS = Prisma.sql`
   a."valorNumerico" IS NOT NULL
@@ -66,7 +102,10 @@ const NUMERICAS = Prisma.sql`
   AND q.peso > 0
 `;
 
-export async function mediasPorBloco(periodId: string): Promise<MediaPorBloco[]> {
+export async function mediasPorBloco(
+  periodId: string,
+  filtro: FiltroResultado = {},
+): Promise<MediaPorBloco[]> {
   return prisma.$queryRaw<MediaPorBloco[]>`
     SELECT b.id                                   AS "blockId",
            b.titulo                               AS titulo,
@@ -78,7 +117,7 @@ export async function mediasPorBloco(periodId: string): Promise<MediaPorBloco[]>
       JOIN question_blocks b ON b.id = rs."blockId"
       JOIN answers a         ON a."responseSetId" = rs.id
       JOIN questions q       ON q.id = a."questionId"
-     WHERE rs."periodId" = ${periodId}
+     WHERE rs."periodId" = ${periodId} ${recorte(filtro)}
      GROUP BY b.id, b.titulo, b.ordem
      ORDER BY b.ordem
   `;
@@ -86,6 +125,7 @@ export async function mediasPorBloco(periodId: string): Promise<MediaPorBloco[]>
 
 export async function estatisticasPorPergunta(
   periodId: string,
+  filtro: FiltroResultado = {},
 ): Promise<EstatisticaDaPergunta[]> {
   const base = await prisma.$queryRaw<
     Omit<EstatisticaDaPergunta, 'distribuicao' | 'alternativas'>[]
@@ -104,7 +144,7 @@ export async function estatisticasPorPergunta(
       JOIN response_sets rs ON rs.id = a."responseSetId"
       JOIN questions q      ON q.id = a."questionId"
       JOIN question_blocks b ON b.id = q."blockId"
-     WHERE rs."periodId" = ${periodId}
+     WHERE rs."periodId" = ${periodId} ${recorte(filtro)}
      GROUP BY q.id, b.id, q.enunciado, q.tipo, q.ordem, b.ordem, q.peso
      ORDER BY b.ordem, q.ordem
   `;
@@ -116,7 +156,7 @@ export async function estatisticasPorPergunta(
              COUNT(*)::int     AS total
         FROM answers a
         JOIN response_sets rs ON rs.id = a."responseSetId"
-       WHERE rs."periodId" = ${periodId}
+       WHERE rs."periodId" = ${periodId} ${recorte(filtro)}
          AND a."valorNumerico" IS NOT NULL
        GROUP BY a."questionId", a."valorNumerico"
     `,
@@ -128,7 +168,7 @@ export async function estatisticasPorPergunta(
         JOIN answers a         ON a.id = ao."answerId"
         JOIN response_sets rs  ON rs.id = a."responseSetId"
         JOIN question_options o ON o.id = ao."optionId"
-       WHERE rs."periodId" = ${periodId}
+       WHERE rs."periodId" = ${periodId} ${recorte(filtro)}
        GROUP BY a."questionId", o.rotulo, o.ordem
        ORDER BY o.ordem
     `,
@@ -157,6 +197,7 @@ export async function estatisticasPorPergunta(
 export async function mediasPorProfessor(
   periodId: string,
   minimo: number,
+  filtro: FiltroResultado = {},
 ): Promise<MediaPorAlvo[]> {
   const linhas = await prisma.$queryRaw<Omit<MediaPorAlvo, 'suprimido'>[]>`
     SELECT rs."teacherId"                         AS "refId",
@@ -169,7 +210,7 @@ export async function mediasPorProfessor(
       JOIN users u     ON u.id = rs."teacherId"
       JOIN answers a   ON a."responseSetId" = rs.id
       JOIN questions q ON q.id = a."questionId"
-     WHERE rs."periodId" = ${periodId}
+     WHERE rs."periodId" = ${periodId} ${recorte(filtro)}
        AND rs."teacherId" IS NOT NULL
      GROUP BY rs."teacherId", u.nome
      ORDER BY u.nome
@@ -182,6 +223,7 @@ export async function mediasPorProfessor(
 export async function mediasPorCurso(
   periodId: string,
   minimo: number,
+  filtro: FiltroResultado = {},
 ): Promise<MediaPorAlvo[]> {
   const linhas = await prisma.$queryRaw<Omit<MediaPorAlvo, 'suprimido'>[]>`
     SELECT c.id                                   AS "refId",
@@ -196,7 +238,7 @@ export async function mediasPorCurso(
       JOIN courses c   ON c.id = rs."respondentCourseId"
       JOIN answers a   ON a."responseSetId" = rs.id
       JOIN questions q ON q.id = a."questionId"
-     WHERE rs."periodId" = ${periodId}
+     WHERE rs."periodId" = ${periodId} ${recorte(filtro)}
      GROUP BY c.id, c.nome, c.codigo
      ORDER BY c.nome
   `;
