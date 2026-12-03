@@ -1238,7 +1238,13 @@ export class GeradorDeAlvos {
   async complementar(
     periodId: string,
     periodFormId: string,
-    opcoes: { cursos?: string[]; matriculas?: string[]; simular?: boolean } = {},
+    opcoes: {
+      cursos?: string[];
+      matriculas?: string[];
+      /** Ids de professores que não entram: tutor de EAD, por exemplo. */
+      semProfessores?: string[];
+      simular?: boolean;
+    } = {},
   ): Promise<ResultadoComplemento> {
     const ctx = await this.contexto(periodId, true);
     const form = ctx.formularios.find((f) => f.id === periodFormId);
@@ -1282,6 +1288,19 @@ export class GeradorDeAlvos {
       detalhe: [],
     };
 
+    // Ofertas de quem não deve ser avaliado aqui (ex.: tutora de disciplina
+    // EAD que o banco marca como presencial).
+    const ofertasIgnoradas = new Set(
+      opcoes.semProfessores?.length
+        ? (
+            await this.prisma.teachingAssignment.findMany({
+              where: { teacherId: { in: opcoes.semProfessores } },
+              select: { id: true },
+            })
+          ).map((o) => o.id)
+        : [],
+    );
+
     for (const aluno of alunos) {
       if (aluno.tarefas.some((t) => t.periodFormId === periodFormId)) {
         r.jaTemComplemento++;
@@ -1298,7 +1317,12 @@ export class GeradorDeAlvos {
 
       const { alvos } = await this.alvosDoAluno(ctx, form, aluno.id);
       const faltam = alvos
-        .filter((a) => a.targetType === 'PROFESSOR_DISCIPLINA' && !jaTem.has(a.targetRefId ?? ''))
+        .filter(
+          (a) =>
+            a.targetType === 'PROFESSOR_DISCIPLINA' &&
+            !jaTem.has(a.targetRefId ?? '') &&
+            !ofertasIgnoradas.has(a.targetRefId ?? ''),
+        )
         .map((a, i) => ({ ...a, ordem: i }));
 
       if (faltam.length === 0) {

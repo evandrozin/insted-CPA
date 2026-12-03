@@ -92,7 +92,8 @@ async function main() {
      * sem avaliar. Sem --gravar, apenas simula (conta e mostra, não escreve).
      *
      *   npm run alvos -- complementar --periodo=<id> --form=<periodFormId> \
-     *                                 [--curso=<id>,<id>] [--ra=A,B] [--gravar]
+     *                                 [--curso=<id>,<id>] [--ra=A,B]
+     *                                 [--sem-professor=<id>,<id>] [--gravar]
      */
     case 'complementar': {
       const periodId = o.periodo;
@@ -106,6 +107,7 @@ async function main() {
       const r = await new GeradorDeAlvos(prisma, log).complementar(periodId, formId, {
         cursos: lista(o.curso),
         matriculas: lista(o.ra),
+        semProfessores: lista(o['sem-professor']),
         simular: !gravar,
       });
 
