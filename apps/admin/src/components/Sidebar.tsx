@@ -53,6 +53,7 @@ const grupos: { titulo: string; itens: Item[] }[] = [
       { href: '/relatorios', label: 'Relatórios', fase: null },
       { href: '/relatorios/comentarios', label: 'Moderação', fase: null },
       { href: '/relatorios/exportar', label: 'Exportação', fase: null },
+      { href: '/resultados', label: 'Visão de cada público', fase: null },
     ],
   },
 ];

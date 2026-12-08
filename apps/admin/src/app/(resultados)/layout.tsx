@@ -40,8 +40,11 @@ export default async function ResultadosLayout({ children }: { children: React.R
                   {ROTULO_VISAO[v]}
                 </Link>
               ))}
-              <Link href="/minhas-avaliacoes" className="text-slate-400 hover:text-brand-teal-hover">
-                Minhas avaliações
+              <Link
+                href={escopo.cpa ? '/' : '/minhas-avaliacoes'}
+                className="text-slate-400 hover:text-brand-teal-hover"
+              >
+                {escopo.cpa ? 'Voltar ao painel' : 'Minhas avaliações'}
               </Link>
             </nav>
           </div>

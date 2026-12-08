@@ -99,8 +99,10 @@ export async function escopoAtual(): Promise<Escopo> {
 
 /** Ciclos que este usuário pode ler nesta visão, do mais recente para o mais antigo. */
 export async function ciclosDaVisao(escopo: Escopo, visao: Visao) {
+  // A CPA também vê o ciclo ABERTO: confere a tela sem precisar encerrar, que é
+  // irreversível. Os demais públicos continuam presos a `liberado`.
   const ciclos = await prisma.evaluationPeriod.findMany({
-    where: { status: { in: ['ENCERRADO', 'PUBLICADO'] } },
+    where: { status: { in: escopo.cpa ? ['ABERTO', 'ENCERRADO', 'PUBLICADO'] : ['ENCERRADO', 'PUBLICADO'] } },
     orderBy: [{ ano: 'desc' }, { criadoEm: 'desc' }],
     select: {
       id: true,
