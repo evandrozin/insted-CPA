@@ -17,7 +17,7 @@ import { respondenteAtual } from '@/lib/sessao';
 import { salvarEtapa, enviar } from '../actions';
 import { PerguntaCondicional } from '@/components/PerguntaCondicional';
 import { lerCondicao, condicaoSatisfeita } from '@/lib/condicao';
-import { ehFormularioComplemento, prazoComHora } from '@/lib/complemento';
+import { ehFormularioComplemento, prazoComHora, prazoDaTarefa } from '@/lib/complemento';
 
 export const dynamic = 'force-dynamic';
 
@@ -48,7 +48,7 @@ export default async function Responder({
     where: { id: taskId },
     include: {
       period: { select: { nome: true, status: true, fechaEm: true, mensagemBoasVindas: true } },
-      periodForm: { select: { form: { select: { nome: true } } } },
+      periodForm: { select: { fechaEm: true, form: { select: { nome: true } } } },
       alvos: { orderBy: { ordem: 'asc' } },
       rascunhos: true,
     },
@@ -145,7 +145,7 @@ export default async function Responder({
         </div>
         {complemento && (
           <p className="mt-1 text-xs font-semibold text-brand-orange">
-            Prazo para enviar: {prazoComHora(task.period.fechaEm)}
+            Prazo para enviar: {prazoComHora(prazoDaTarefa(task))}
           </p>
         )}
         <div className="mt-2 h-1.5 w-full overflow-hidden rounded-full bg-slate-100">

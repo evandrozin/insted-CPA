@@ -13,6 +13,12 @@ const FUSO = 'America/Cuiaba';
 export const ehFormularioComplemento = (nomeDoFormulario: string): boolean =>
   nomeDoFormulario.startsWith(PREFIXO_COMPLEMENTO);
 
+/** Até quando a tarefa aceita envio: o prazo do formulário, se houver, ou o do ciclo. */
+export const prazoDaTarefa = (t: {
+  periodForm: { fechaEm: Date | null };
+  period: { fechaEm: Date };
+}): Date => t.periodForm.fechaEm ?? t.period.fechaEm;
+
 /** "04/12/2026 às 23:59". */
 export function prazoComHora(d: Date): string {
   const texto = d.toLocaleString('pt-BR', {

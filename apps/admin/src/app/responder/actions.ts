@@ -20,6 +20,7 @@ import { redirect } from 'next/navigation';
 import { prisma, Prisma as PrismaRuntime } from '@insted/database';
 import type { Prisma } from '@insted/database';
 import { respondenteAtual } from '@/lib/sessao';
+import { prazoDaTarefa } from '@/lib/complemento';
 import { condicaoSatisfeita, lerCondicao, type ValorRespondido } from '@/lib/condicao';
 
 /** A tarefa é do usuário da sessão e o ciclo está aberto? */
@@ -31,7 +32,7 @@ async function tarefaDoRespondente(taskId: string) {
     where: { id: taskId },
     include: {
       period: { select: { status: true, fechaEm: true, mensagemConclusao: true } },
-      periodForm: { select: { id: true, anonimo: true, publico: true } },
+      periodForm: { select: { id: true, anonimo: true, publico: true, fechaEm: true } },
     },
   });
 
@@ -45,7 +46,7 @@ async function tarefaDoRespondente(taskId: string) {
   if (task.status === 'DISPENSADA') throw new Error('Avaliação não encontrada.');
   if (task.status === 'CONCLUIDA') throw new Error('Você já enviou esta avaliação.');
   if (task.period.status !== 'ABERTO') throw new Error('O período de avaliação não está aberto.');
-  if (task.period.fechaEm < new Date()) throw new Error('O prazo desta avaliação encerrou.');
+  if (prazoDaTarefa(task) < new Date()) throw new Error('O prazo desta avaliação encerrou.');
 
   return { eu, task };
 }

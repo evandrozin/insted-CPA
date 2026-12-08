@@ -7,7 +7,7 @@ import Image from 'next/image';
 import Link from 'next/link';
 import { redirect } from 'next/navigation';
 import { prisma } from '@insted/database';
-import { ehFormularioComplemento, prazoComHora } from '@/lib/complemento';
+import { ehFormularioComplemento, prazoComHora, prazoDaTarefa } from '@/lib/complemento';
 import { temResultadoLiberado } from '@/lib/escopo';
 import { respondenteAtual } from '@/lib/sessao';
 import { sair } from '../entrar/actions';
@@ -34,7 +34,7 @@ export default async function MinhasAvaliacoes() {
     },
     include: {
       period: { select: { nome: true, ano: true, fechaEm: true, status: true } },
-      periodForm: { select: { form: { select: { nome: true } } } },
+      periodForm: { select: { fechaEm: true, form: { select: { nome: true } } } },
       _count: { select: { alvos: true } },
     },
     orderBy: { period: { fechaEm: 'asc' } },
@@ -103,7 +103,7 @@ export default async function MinhasAvaliacoes() {
       {pendentes.length > 0 && (
         <ul className="mt-6 flex flex-col gap-3">
           {pendentes.map((t) => {
-            const p = prazo(t.period.fechaEm);
+            const p = prazo(prazoDaTarefa(t));
             return (
               <li key={t.id}>
                 <Link
@@ -130,7 +130,7 @@ export default async function MinhasAvaliacoes() {
                           : 'bg-slate-100 text-slate-500'
                       }`}
                     >
-                      {ehComplemento(t) ? `até ${prazoComHora(t.period.fechaEm)}` : p.texto}
+                      {ehComplemento(t) ? `até ${prazoComHora(prazoDaTarefa(t))}` : p.texto}
                     </span>
                   </div>
 

@@ -611,6 +611,10 @@ model PeriodForm {
   publico     FormAudience
   obrigatorio Boolean      @default(true)
   anonimo     Boolean      @default(true)
+  /// Prazo próprio deste formulário; nulo = o do ciclo. Serve para reabrir só o
+  /// complemento sem reabrir o formulário principal para quem não terminou. O
+  /// ciclo continua precisando estar ABERTO.
+  fechaEm     DateTime?
 
   period    EvaluationPeriod @relation(fields: [periodId], references: [id], onDelete: Cascade)
   form      FormTemplate     @relation(fields: [formId], references: [id])
